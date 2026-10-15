@@ -18,18 +18,23 @@
     <RimWorldModAssemblyDir>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Mods\[OA]Ratkin Faction Oberonia Aurea\1.7\Assemblies</RimWorldModAssemblyDir>
   </PropertyGroup>
 
-  <!-- 引用暂未迁移：0Harmony、Assembly-CSharp、NightOcean、UnityEngine.* 等待后续处理 -->
-  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <OutputPath>Release\</OutputPath>
-  </PropertyGroup>
+	<PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+		<DebugSymbols>true</DebugSymbols>
+		<DebugType>full</DebugType>
+		<Optimize>false</Optimize>
+		<DefineConstants>DEBUG;TRACE</DefineConstants>
+	</PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <GenerateDocumentationFile>False</GenerateDocumentationFile>
-    <DocumentationFile>OberoniaAurea_Frame.xml</DocumentationFile>
-    <!-- 使用Path.GetFullPath求值，避免MSBuild直接解析[]为通配符 -->
-    <OutputPath>$([System.IO.Path]::GetFullPath($(RimWorldModAssemblyDir)))</OutputPath>
-  </PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<DebugSymbols>false</DebugSymbols>
+		<DebugType>pdbonly</DebugType>
+		<Optimize>true</Optimize>
+		<GenerateDocumentationFile>False</GenerateDocumentationFile>
+		<DocumentationFile>bin\Release\OberoniaAureaYH.xml</DocumentationFile>
+		<!-- 使用Path.GetFullPath求值，避免MSBuild直接解析[]为通配符 -->
+		<OutputPath>$([System.IO.Path]::GetFullPath($(RimWorldModAssemblyDir)))</OutputPath>
+		<DefineConstants>TRACE</DefineConstants>
+	</PropertyGroup>
 
   <ItemGroup>
     <Compile Remove="docs\**" />
