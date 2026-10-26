@@ -1,11 +1,12 @@
-﻿using RimWorld;
+﻿using OberoniaAurea_Frame;
+using RimWorld;
 using System.Linq;
 using Verse;
 
 namespace OberoniaAurea;
 
 //外交斡旋确认
-public class IncidentWorker_OptionalDiplomaticOffices : IncidentWorker_GiveQuest
+public class IncidentWorker_OptionalDiplomaticOffices : RimWorld.IncidentWorker_GiveQuest
 {
     public string letterText = "OA_OptionalDiplomaticOffices".Translate(ModUtility.OAFaction.NameColored, ModUtility.OAFaction.leader);
 
@@ -20,19 +21,14 @@ public class IncidentWorker_OptionalDiplomaticOffices : IncidentWorker_GiveQuest
     protected override bool CanFireNowSub(IncidentParms parms)
     {
         if (!base.CanFireNowSub(parms))
-        {
             return false;
-        }
-        Faction oaFaction = ModUtility.OAFaction;
-        if (oaFaction is null)
-        {
-            return false;
-        }
-        if (oaFaction.PlayerRelationKind != FactionRelationKind.Ally)
-        {
-            return false;
-        }
 
-        return Find.FactionManager.AllFactionsVisible.Any(f => f != oaFaction && f.PlayerRelationKind == FactionRelationKind.Hostile && f.RelationKindWith(oaFaction) != FactionRelationKind.Hostile);
+        Faction oaFaction = ModUtility.OAFaction;
+        if (oaFaction is null || oaFaction.PlayerRelationKind != FactionRelationKind.Ally)
+            return false;
+
+        return OberoniaAurea_Frame.Utility.OAFrame_FactionUtility.GetAvailableFactionsOf(
+            validationParams: FactionValidationParams.HostileNormalFaction,
+            predicater: f => f != oaFaction && f.RelationKindWith(oaFaction) != FactionRelationKind.Hostile).Any();
     }
 }
