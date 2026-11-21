@@ -1,7 +1,6 @@
 ﻿using OberoniaAurea_Frame;
 using OberoniaAurea_Frame.Utility;
 using RimWorld;
-using System;
 using System.Linq;
 using Verse;
 
@@ -24,11 +23,11 @@ public class IncidentWorker_OptionalDiplomaticOffices : RimWorld.IncidentWorker_
     {
         if (!base.CanFireNowSub(parms))
             return false;
-        
+
         Faction oaFaction = ModUtility.OAFaction;
         if (oaFaction is null || oaFaction.PlayerRelationKind != FactionRelationKind.Ally)
             return false;
-     
+
         return OAFrame_FactionUtility.GetAvailableFactionsOf(
             validationParams: FactionValidationParams.HostileNormalFaction,
             predicater: f => f != oaFaction && f.RelationKindWith(oaFaction) != FactionRelationKind.Hostile).Any();

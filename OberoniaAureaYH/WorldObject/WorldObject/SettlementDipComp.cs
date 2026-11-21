@@ -177,7 +177,7 @@ public class SettlementDipComp : WorldObjectComp
         }
         return true;
     }
-    public FloatMenuAcceptanceReport CanVisitNowByType(SettlementDipVisitType SettlementDipVisitType)
+    public static FloatMenuAcceptanceReport CanVisitNowByType(SettlementDipVisitType SettlementDipVisitType)
     {
         switch (SettlementDipVisitType)
         {

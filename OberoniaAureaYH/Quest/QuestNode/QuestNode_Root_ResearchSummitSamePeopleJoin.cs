@@ -11,22 +11,24 @@ public class QuestNode_Root_ResearchSummitSamePeopleJoin : QuestNode
     protected string acceptSignal;
     protected string rejectSignal;
 
-    public Pawn GeneratePawn(Slate slate)
+    public static Pawn GeneratePawn(Slate slate)
     {
         slate.TryGet("faction", out Faction faction);
 
         PawnGenerationRequest request = OAFrame_PawnGenerateUtility.CommonPawnGenerationRequest(PawnKindDefOf.Villager, faction, forceNew: true);
         request.ForceAddFreeWarmLayerIfNeeded = true;
         Pawn pawn = PawnGenerator.GeneratePawn(request);
+        if (pawn is null)
+        {
+            Log.Error($"[OARK] 研究峰会未能生成同道中人。生成请求：{request}");
+            return null;
+        }
 
         if (!pawn.IsWorldPawn())
         {
             Find.WorldPawns.PassToWorld(pawn);
         }
-        if (pawn.skills is not null)
-        {
-            pawn.skills.GetSkill(SkillDefOf.Intellectual).Level = 0;
-        }
+        pawn.skills?.GetSkill(SkillDefOf.Intellectual).Level = 0;
         TraitSet pawnTrait = pawn.story?.traits;
         if (pawnTrait is not null)
         {
@@ -43,13 +45,20 @@ public class QuestNode_Root_ResearchSummitSamePeopleJoin : QuestNode
     protected override void RunInt()
     {
         Slate slate = QuestGen.slate;
-        if (!slate.TryGet("map", out Map map))
+        Quest quest = QuestGen.quest;
+        Map map = slate.Get<Map>("map") ?? QuestGen_Get.GetMap();
+        if (map is null)
         {
-            map = QuestGen_Get.GetMap();
+            quest.AddEndPartForFailedQuest();
+            return;
         }
 
-        Quest quest = QuestGen.quest;
         Pawn pawn = GeneratePawn(slate);
+        if (pawn is null)
+        {
+            quest.AddEndPartForFailedQuest();
+            return;
+        }
         slate.Set("pawn", pawn);
 
         acceptSignal = QuestGenUtility.HardcodedSignalWithQuestID("Accept");
@@ -109,6 +118,6 @@ public class QuestNode_Root_ResearchSummitSamePeopleJoin : QuestNode
 
     protected override bool TestRunInt(Slate slate)
     {
-        return QuestGen_Get.GetMap() is not null;
+        return slate.Get<Map>("map") is not null || QuestGen_Get.GetMap() is not null;
     }
 }

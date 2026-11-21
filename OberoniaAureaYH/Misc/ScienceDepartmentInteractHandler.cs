@@ -91,7 +91,7 @@ public class ScienceDepartmentInteractHandler : IExposable
     {
         if (change <= 0)
         {
-            Log.Warning("[OARK] Try to add a non positive gravity tech point.");
+            Log.Warning("[OARK] 试图添加负的逆重科技的反推进度点。");
             return;
         }
 
@@ -229,7 +229,7 @@ public class ScienceDepartmentInteractHandler : IExposable
         }
     }
 
-    private void TryTriggerGravInitQuest()
+    private static void TryTriggerGravInitQuest()
     {
         if (!CanTriggerGravInitQuest())
         {
@@ -254,7 +254,7 @@ public class ScienceDepartmentInteractHandler : IExposable
         }
     }
 
-    private void TryTriggerAnnualInteractionQuest()
+    private static void TryTriggerAnnualInteractionQuest()
     {
         if (!CanTriggerGravInitQuest())
         {

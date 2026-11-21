@@ -12,6 +12,9 @@ public class QuestNode_Root_SDBirthdayVisit : QuestNode_Root_RefugeeBase
     protected override PawnKindDef FixedPawnKind => OARK_PawnGenerateDefOf.OA_RK_Court_Member;
     protected override ThoughtDef ThoughtToAdd => base.ThoughtToAdd;
 
+    protected override bool TestRunInt(Slate slate) =>
+        !slate.Get<List<Pawn>>("birthdayPawns").NullOrEmpty() && base.TestRunInt(slate);
+
     protected override bool InitQuestParameter()
     {
         questParameter = new QuestParameter()
@@ -31,9 +34,7 @@ public class QuestNode_Root_SDBirthdayVisit : QuestNode_Root_RefugeeBase
 
         List<Pawn> birthdayPawns = slate.Get<List<Pawn>>("birthdayPawns");
         if (birthdayPawns.NullOrEmpty())
-        {
             return false;
-        }
 
         slate.Set("birthdayPawnsInfo", GenLabel.ThingsLabel(birthdayPawns));
 

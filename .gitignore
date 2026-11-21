@@ -3,6 +3,7 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
 
+
 # User-specific files
 *.rsuser
 *.suo
@@ -367,4 +368,7 @@ FodyWeavers.xsd
 *.rar
 *.7z
 
+# 本地协作规则、过程文件、中间产物和临时文件
+/AGENTS.md
+/.local-work/
 **/docs/

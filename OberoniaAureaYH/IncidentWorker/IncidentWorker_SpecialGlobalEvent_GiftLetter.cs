@@ -14,7 +14,7 @@ internal class IncidentWorker_SpecialGlobalEvent_GiftLetter : IncidentWorker
         return base.CanFireNowSub(parms);
     }
 
-    protected bool ResolveParams(IncidentParms parms)
+    protected static bool ResolveParams(IncidentParms parms)
     {
         if (!string.IsNullOrEmpty(parms.questTag) && SpecialGlobalEventManager.Instance.HasTriggeredSpecialEvents(parms.questTag))
             return false;

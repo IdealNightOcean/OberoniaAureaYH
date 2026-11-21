@@ -8,17 +8,18 @@ namespace OberoniaAurea;
 
 public class QuestNode_Root_ProspectingTeam : QuestNode_Root_RefugeeBase
 {
-    protected override PawnKindDef FixedPawnKind => OARK_PawnGenerateDefOf.OA_RK_Court_Member_Exploration;
-
     protected override bool TestRunInt(Slate slate)
     {
         Faction faction = ModUtility.OAFaction;
         if (faction is null || faction.HostileTo(Faction.OfPlayer))
-        {
             return false;
-        }
+
+        if (slate.Get<List<Pawn>>("pawns").NullOrEmpty())
+            return false;
+
         return base.TestRunInt(slate);
     }
+
 
     protected override Faction GetOrGenerateFaction()
     {
@@ -28,13 +29,19 @@ public class QuestNode_Root_ProspectingTeam : QuestNode_Root_RefugeeBase
 
     protected override bool InitQuestParameter()
     {
+        Slate slate = QuestGen.slate;
+        Map map = slate.Get<Map>("map");
+        List<Pawn> pawns = slate.Get<List<Pawn>>("pawns");
+        if (map is null || pawns.NullOrEmpty())
+            return false;
+
         questParameter = new QuestParameter()
         {
             allowAssaultColony = false,
             allowBadThought = false,
             allowJoinOffer = false,
 
-            LodgerCount = 4,
+            LodgerCount = pawns.Count,
             ChildCount = 0,
 
             goodwillSuccess = 12,
@@ -43,7 +50,8 @@ public class QuestNode_Root_ProspectingTeam : QuestNode_Root_RefugeeBase
             questDurationTicks = 60000
         };
 
-        QuestGen.slate.Set(UniqueQuestDescSlate, true);
+        slate.Set(UniqueQuestDescSlate, true);
+        slate.SetIfNone(UniqueLeavingLetterSlate, false);
 
         return true;
     }

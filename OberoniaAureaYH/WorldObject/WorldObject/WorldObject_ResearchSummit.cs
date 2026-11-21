@@ -197,6 +197,7 @@ public class WorldObject_ResearchSummit : WorldObject_InteractiveBase
     {
         Slate slate = new();
         Map map = Find.AnyPlayerHomeMap;
+        slate.Set("map", map);
         slate.Set("faction", faction);
         OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, OARK_QuestScriptDefOf.OA_ResearchSummitSamePeopleJoin, slate, forced: false, target: map);
     }

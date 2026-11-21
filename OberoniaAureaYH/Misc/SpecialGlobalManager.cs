@@ -152,7 +152,7 @@ public class SpecialGlobalEventManager : IExposable
         OAFrame_IncidentUtility.AddNewQueuedIncident(OARK_IncidentDefOf.OARK_SpecialGlobalEvent_GiftLetter, 2500, parms);
     }
 
-    private void CheckBirthdayWishes()
+    private static void CheckBirthdayWishes()
     {
         OARK_IncidentDefOf.OARK_BirthdayWishes.Worker.TryExecute(new IncidentParms()
         {

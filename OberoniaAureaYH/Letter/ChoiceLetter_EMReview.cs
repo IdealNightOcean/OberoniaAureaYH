@@ -41,25 +41,35 @@ internal class ChoiceLetter_EMReview : ChoiceLetter
     private void AcceptResult()
     {
         Find.LetterStack.RemoveLetter(this);
+        Map map = QuestGen_Get.GetMap();
 
-        Slate slate = new();
-        if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, OARK_QuestScriptDefOf.OARK_EconomyMinistryReview, new Slate()))
+        if (map is not null)
         {
-            Find.WindowStack.Add(OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo("OARK_EMReviewAcceptInfo".Translate(), ModUtility.OAFaction));
+            Slate slate = new();
+            slate.Set("map", map);
+            if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(
+                quest: out _,
+                scriptDef: OARK_QuestScriptDefOf.OARK_EconomyMinistryReview,
+                slate: slate,
+                target: map))
+            {
+                Find.WindowStack.Add(OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo("OARK_EMReviewAcceptInfo".Translate(), ModUtility.OAFaction));
+                return;
+            }
         }
-        else
-        {
-            Find.WindowStack.Add(OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo("OARK_EMReviewAcceptFailInfo".Translate(), ModUtility.OAFaction));
-        }
+
+
+        Find.WindowStack.Add(OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo("OARK_EMReviewAcceptFailInfo".Translate(), ModUtility.OAFaction));
     }
 
     private void RejectResult()
     {
         Find.LetterStack.RemoveLetter(this);
-        ChoiceLetter_EMReview_Reject letter = (ChoiceLetter_EMReview_Reject)LetterMaker.MakeLetter(label: "OARK_LetterLabel_EMReviewReject".Translate(),
-                                                                                                   text: "OARK_Letter_EMReviewReject".Translate(),
-                                                                                                   def: OARK_LetterDefOf.OARK_EMReview_RejectLetter,
-                                                                                                   relatedFaction: ModUtility.OAFaction);
+        ChoiceLetter_EMReview_Reject letter = (ChoiceLetter_EMReview_Reject)LetterMaker.MakeLetter(
+            label: "OARK_LetterLabel_EMReviewReject".Translate(),
+            text: "OARK_Letter_EMReviewReject".Translate(),
+            def: OARK_LetterDefOf.OARK_EMReview_RejectLetter,
+            relatedFaction: ModUtility.OAFaction);
         int delayTicks = Rand.RangeInclusive(2 * 60000, 3 * 60000);
         letter.StartTimeout(delayTicks + 30000);
         Find.LetterStack.ReceiveLetter(letter, delayTicks: delayTicks);
