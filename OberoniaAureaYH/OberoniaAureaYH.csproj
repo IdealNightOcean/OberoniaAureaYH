@@ -149,6 +149,7 @@
     <Compile Include="Temp\CompProperties_ForceColor.cs" />
     <Compile Include="ThingComp\CompSDAccountingRecord.cs" />
     <Compile Include="ThingComp\CompGiveHediffInRange_GravField.cs" />
+    <Compile Include="ThingComp\CompOaBatteryGenerator.cs" />
     <Compile Include="Thought\ThoughtWorker_Precept_Birthday.cs" />
     <Compile Include="Utility\PawnUtility.cs" />
     <Compile Include="Window\DevWin_OAInteractHandler.cs" />
