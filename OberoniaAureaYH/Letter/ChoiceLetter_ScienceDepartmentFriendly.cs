@@ -103,7 +103,13 @@ internal class ChoiceLetter_ScienceDepartmentFriendly : ChoiceLetter
 
     private void Result_I()
     {
-        OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, OARK_QuestScriptDefOf.OARK_GravResearchExchange, 1000f, forced: true);
+        QuestScriptDef scriptDef = OARK_QuestScriptDefOf.OARK_GravResearchExchange;
+        if (!OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, scriptDef, 1000f))
+        {
+            Log.Error($"[OARO] 任务{scriptDef.defName} 生成失败。");
+            Messages.Message("OARK_QuestGenerationFailed".Translate(scriptDef.defName), MessageTypeDefOf.RejectInput);
+            return;
+        }
 
         Find.LetterStack.RemoveLetter(this);
         Find.LetterStack.ReceiveLetter(label: "OARK_LetterLabel_GravResearchExchange".Translate(),

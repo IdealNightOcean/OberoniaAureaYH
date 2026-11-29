@@ -2,6 +2,7 @@
 using RimWorld;
 using RimWorld.QuestGen;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using Verse;
 
@@ -36,9 +37,26 @@ public class QuestPart_GravTechAssistWatcher : QuestPartActivable
 
     private int dailyGTP;
 
-    public int TotalGTP;
-    public int ExternalGTAP;
-    public int GainGTAP => Mathf.RoundToInt(TotalGTP / 10f) + ExternalGTAP;
+    private int totalGTP;
+    private int externalGTAP;
+    private int GainGTAP => Mathf.Max(0, Mathf.RoundToInt(totalGTP / 10f) + externalGTAP);
+
+    public static QuestPart_GravTechAssistWatcher FindActiveFor(Pawn researcher)
+    {
+        return Find.QuestManager.ActiveQuestsListForReading
+            .Where(q => q.State == QuestState.Ongoing
+                     && q.root == OARK_QuestScriptDefOf.OARK_GravResearchAssistance
+                     && PawnUtility.GetLendColonistsFromQuest(q).Contains(researcher))
+            .SelectMany(q => q.PartsListForReading)
+            .OfType<QuestPart_GravTechAssistWatcher>()
+            .FirstOrDefault(part => part.State == QuestPartState.Enabled);
+    }
+
+    public void RecordDonation(int researchPoints, int grantedAssistPoints)
+    {
+        totalGTP += researchPoints;
+        externalGTAP += grantedAssistPoints;
+    }
 
     protected override void Enable(SignalArgs receivedArgs)
     {
@@ -60,7 +78,7 @@ public class QuestPart_GravTechAssistWatcher : QuestPartActivable
         dailyGTP = Mathf.Clamp((int)dailyPoints, 0, 200);
         ticksLeft = 60000;
 
-        TotalGTP = dailyGTP;
+        totalGTP = dailyGTP;
         ScienceDepartmentInteractHandler.Instance?.AddGravTechPoints(dailyGTP, byPlayer: true);
     }
 
@@ -74,7 +92,7 @@ public class QuestPart_GravTechAssistWatcher : QuestPartActivable
         if (ticksLeft-- < 0)
         {
             ticksLeft = 60000;
-            TotalGTP += dailyGTP;
+            totalGTP += dailyGTP;
             ScienceDepartmentInteractHandler.Instance?.AddGravTechPoints(dailyGTP, byPlayer: true);
         }
     }
@@ -87,11 +105,9 @@ public class QuestPart_GravTechAssistWatcher : QuestPartActivable
         ScienceDepartmentInteractHandler.Instance?.AdjustGravTechAssistPoint(GainGTAP);
         Map map = Find.AnyPlayerHomeMap;
         if (map is null)
-        {
             return;
-        }
 
-        if (TotalGTP > 1500)
+        if (totalGTP > 1500)
         {
             ThingDef techCore = DefDatabase<ThingDef>.GetNamedSilentFail("TechprofSubpersonaCore");
             Dialog_NodeTreeWithFactionInfo nodeTree = OAFrame_DiaUtility.ConfirmDiaNodeTreeWithFactionInfo(
@@ -120,7 +136,7 @@ public class QuestPart_GravTechAssistWatcher : QuestPartActivable
         Scribe_Values.Look(ref enabled, "enabled", defaultValue: false);
         Scribe_Values.Look(ref ticksLeft, "ticksLeft", 0);
         Scribe_Values.Look(ref dailyGTP, "dailyGTP", 0);
-        Scribe_Values.Look(ref TotalGTP, "totalGTP", 0);
-        Scribe_Values.Look(ref ExternalGTAP, "externalGTAP", 0);
+        Scribe_Values.Look(ref totalGTP, "totalGTP", 0);
+        Scribe_Values.Look(ref externalGTAP, "externalGTAP", 0);
     }
 }

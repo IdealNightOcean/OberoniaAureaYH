@@ -24,8 +24,13 @@ public class ChoiceLetter_OptionalQuest : ChoiceLetter
             {
                 action = delegate
                 {
-                    OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out quest, questScriptDef, new Slate(), forced: true);
                     Find.LetterStack.RemoveLetter(this);
+                    if (!OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out quest, questScriptDef, new Slate()))
+                    {
+                        string questDefName = questScriptDef.defName;
+                        Log.Error($"[OARO] 任务{questDefName} 生成失败。");
+                        Messages.Message("OARK_QuestGenerationFailed".Translate(questDefName), MessageTypeDefOf.RejectInput);
+                    }
                 },
                 resolveTree = true
             };

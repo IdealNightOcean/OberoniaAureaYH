@@ -239,8 +239,15 @@ public static class DeepExchangeUtility
                 {
                     slate.Set("settlement", settlement);
                 }
-                OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out Quest quest, questScript, slate, forced: true);
-                text += "\n\n" + "OA_LetterResearchDeepExchangeAdditional".Translate(settlement.Named("SETTLEMENT"), quest.name);
+                if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out Quest quest, questScript, slate, forced: true))
+                {
+                    text += "\n\n" + "OA_LetterResearchDeepExchangeAdditional".Translate(settlement.Named("SETTLEMENT"), quest.name);
+                }
+                else
+                {
+                    Log.Error($"[OARO] 任务{questScript.defName} 生成失败。");
+                    text += "\n\n" + "OARK_QuestGenerationFailed".Translate(questScript.defName);
+                }
             }
         }
         Find.LetterStack.ReceiveLetter("OA_LetterLabelDeepExchange".Translate(), text, LetterDefOf.PositiveEvent, caravan, settlement.Faction);

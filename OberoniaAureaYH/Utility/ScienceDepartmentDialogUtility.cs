@@ -205,17 +205,34 @@ public static class ScienceDepartmentDialogUtility
         }
         else
         {
-            diaOption.action = delegate
+            diaOption.linkLateBind = delegate
             {
-                Slate slate = new();
-                slate.Set("map", dialogCache.Map);
-                OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, OARK_QuestScriptDefOf.OARK_ScienceDepartment_SailorsAssistance, slate, forced: true);
-
-                ScienceDepartmentInteractHandler.Instance.AdjustGravTechAssistPoint(-200);
-            };
-            diaOption.linkLateBind = () => new DiaNode("OARK_SailorAssistanceConfirm".Translate(200))
-            {
-                options = { FactionDialogUtility.OKToRoot(dialogCache.Faction, dialogCache.Negotiator) }
+                ScienceDepartmentInteractHandler handler = ScienceDepartmentInteractHandler.Instance;
+                TaggedString resultText;
+                if (handler.GravTechAssistPoints < 200)
+                {
+                    resultText = "OARK_GravTechAssistPointsNotEnough".Translate(200);
+                }
+                else
+                {
+                    QuestScriptDef scriptDef = OARK_QuestScriptDefOf.OARK_ScienceDepartment_SailorsAssistance;
+                    Slate slate = new();
+                    slate.Set("map", dialogCache.Map);
+                    if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, scriptDef, slate, target: dialogCache.Map))
+                    {
+                        handler.AdjustGravTechAssistPoint(-200);
+                        resultText = "OARK_SailorAssistanceConfirm".Translate(200);
+                    }
+                    else
+                    {
+                        Log.Error($"[OARO] 任务{scriptDef.defName} 生成失败。");
+                        resultText = "OARK_QuestGenerationFailed".Translate(scriptDef.defName);
+                    }
+                }
+                return new DiaNode(resultText)
+                {
+                    options = { FactionDialogUtility.OKToRoot(dialogCache.Faction, dialogCache.Negotiator) }
+                };
             };
         }
         return diaOption;
@@ -267,9 +284,16 @@ public static class ScienceDepartmentDialogUtility
     private static DiaOption QuestDonateGravlitePanel(FactionDialogCache dialogCache)
     {
         Pawn researcher = ScienceDepartmentInteractHandler.Instance.GravResearchAssistLendPawn;
+        QuestPart_GravTechAssistWatcher assistWatcher = QuestPart_GravTechAssistWatcher.FindActiveFor(researcher);
+        string questDefName = OARK_QuestScriptDefOf.OARK_GravResearchAssistance.defName;
         int cooldownTicksLeft = ModUtility.CooldownManager.GetCooldownTicksLeft("QuestGravlitePanel");
 
         DiaOption diaOption = new("OARK_QuestDonateGravlitePanel".Translate(researcher));
+        if (assistWatcher is null)
+        {
+            diaOption.Disable("OARK_QuestUnavailable".Translate(questDefName));
+            return diaOption;
+        }
         if (cooldownTicksLeft > 0)
         {
             diaOption.Disable("WaitTime".Translate(cooldownTicksLeft.ToStringTicksToPeriod()));
@@ -282,31 +306,29 @@ public static class ScienceDepartmentDialogUtility
             return diaOption;
         }
 
-        diaOption.action = Donate;
-        diaOption.link = FactionDialogUtility.FinallyConfirmNode("OARK_QuestDonateGravlitePanelConfirm".Translate(researcher, 20, 500, 50),
-                                                                 dialogCache.Faction,
-                                                                 dialogCache.Negotiator);
-
-        void Donate()
+        diaOption.linkLateBind = delegate
         {
-            TradeUtility.LaunchThingsOfType(ThingDefOf.GravlitePanel, 20, dialogCache.Map, null);
             ScienceDepartmentInteractHandler sdInteractHandler = ScienceDepartmentInteractHandler.Instance;
+            if (sdInteractHandler.GravResearchAssistLendPawn != researcher
+                || QuestPart_GravTechAssistWatcher.FindActiveFor(researcher) != assistWatcher)
+            {
+                string questName = assistWatcher.quest?.name;
+                string questIdentifier = string.IsNullOrWhiteSpace(questName) ? questDefName : questName;
+                return FactionDialogUtility.FinallyConfirmNode("OARK_QuestUnavailable".Translate(questIdentifier), dialogCache.Faction, dialogCache.Negotiator);
+            }
+            if (OAFrame_MapUtility.AmountSendableThing(dialogCache.Map, ThingDefOf.GravlitePanel) < 20)
+            {
+                return FactionDialogUtility.FinallyConfirmNode("OAFrame_NeedCount".Translate(20), dialogCache.Faction, dialogCache.Negotiator);
+            }
+
+            TradeUtility.LaunchThingsOfType(ThingDefOf.GravlitePanel, 20, dialogCache.Map, null);
             sdInteractHandler.AddGravTechPoints(500, byPlayer: true);
             sdInteractHandler.AdjustGravTechAssistPoint(50);
+            assistWatcher.RecordDonation(researchPoints: 500, grantedAssistPoints: 50);
             ModUtility.CooldownManager.RegisterRecord("QuestGravlitePanel", cdTicks: 5 * 60000, removeWhenExpired: false);
-
-            Quest quest = Find.QuestManager.QuestsListForReading.Where(q => q.root == OARK_QuestScriptDefOf.OARK_GravResearchAssistance).FirstOrFallback(null);
-            if (quest is not null)
-            {
-                QuestPart_GravTechAssistWatcher assistWatcher = quest.PartsListForReading.OfType<QuestPart_GravTechAssistWatcher>()?.FirstOrFallback(null);
-                if (assistWatcher is not null)
-                {
-                    assistWatcher.TotalGTP += 500;
-                    assistWatcher.ExternalGTAP += 50;
-                }
-            }
-        }
-
+            return FactionDialogUtility.FinallyConfirmNode("OARK_QuestDonateGravlitePanelConfirm".Translate(researcher, 20, 500, 50),
+                                                           dialogCache.Faction, dialogCache.Negotiator);
+        };
         return diaOption;
     }
 
