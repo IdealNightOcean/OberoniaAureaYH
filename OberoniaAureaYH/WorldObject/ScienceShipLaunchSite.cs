@@ -21,6 +21,7 @@ public class ScienceShipLaunchSite : WorldObject_InteractWithFixedCaravanBase
     private string shipName;
     private ScienceShipRecord? scienceShip;
     private bool shipLaunched;
+    private bool destroying;
 
     private bool blockInteraction;
 
@@ -116,18 +117,24 @@ public class ScienceShipLaunchSite : WorldObject_InteractWithFixedCaravanBase
 
         Find.WindowStack.Add(OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo(GetShipLaunchText(maxSkillPawn, maxLevel), ModUtility.OAFaction));
 
-        Destroy();
+        CompleteLaunchQuest();
     }
 
     protected override void InterruptWork()
     {
+        if (destroying)
+            return;
+
         LaunchShip();
         Find.WindowStack.Add(OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo("OARK_ScienceShipLaunch_Interrupt".Translate(), ModUtility.OAFaction));
-        Destroy();
+        CompleteLaunchQuest();
     }
 
-    private void LaunchShip()
+    internal void LaunchShip()
     {
+        if (shipLaunched)
+            return;
+
         shipLaunched = true;
         if (!scienceShip.HasValue)
         {
@@ -144,11 +151,28 @@ public class ScienceShipLaunchSite : WorldObject_InteractWithFixedCaravanBase
 
     public override void Destroy()
     {
-        if (!shipLaunched)
+        if (destroying || Destroyed)
+            return;
+
+        destroying = true;
+        try
         {
-            LaunchShip();
+            base.Destroy();
         }
-        base.Destroy();
+        finally
+        {
+            destroying = false;
+        }
+    }
+
+    private void CompleteLaunchQuest()
+    {
+        Quest launchQuest = AssociatedQuest;
+        Destroy();
+        if (launchQuest?.State == QuestState.Ongoing)
+        {
+            launchQuest.End(QuestEndOutcome.Success);
+        }
     }
 
     public IEnumerable<Gizmo> InteractGizmos()
@@ -259,7 +283,7 @@ public class ScienceShipLaunchSite : WorldObject_InteractWithFixedCaravanBase
                         quizDialogOpen = false;
                         if (associatedFixedCaravan is not null)
                         {
-                            List<Thing> flowCakes = OAFrame_ThingUtility.GenerateThingListSplitByStack(OARK_ThingDefOf.Oberonia_Aurea_Chanwu_AB, 5 * associatedFixedCaravan.PawnsCount);
+                            IEnumerable<Thing> flowCakes = OAFrame_ThingUtility.GenerateThingsSplitByStack(OARK_ThingDefOf.Oberonia_Aurea_Chanwu_AB, 5 * associatedFixedCaravan.PawnsCount);
                             OAFrame_FixedCaravanUtility.GiveThings(associatedFixedCaravan, flowCakes);
                             Find.LetterStack.ReceiveLetter(label: "OARK_ScienceShipLaunch_Quiz6GainLabel".Translate(5),
                                                            text: "OARK_ScienceShipLaunch_Quiz6Gain".Translate(),

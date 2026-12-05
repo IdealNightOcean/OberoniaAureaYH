@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Verse;
 using static RimWorld.ResearchManager;
-
 namespace OberoniaAurea;
 
 public class ResearchSummit_MysteriousTrader : WorldObject_InteractiveBase

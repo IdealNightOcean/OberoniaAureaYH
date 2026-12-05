@@ -33,7 +33,7 @@ public class ResearchSummit_EccentricScholar : WorldObject_InteractWithFixedCara
         int componentCount = ComponentCountRange.RandomInRange;
         int steelCount = SteelCountRange.RandomInRange;
         List<Thing> things = OAFrame_ThingUtility.GenerateThingListSplitByStack(ThingDefOf.ComponentIndustrial, componentCount);
-        things.AddRange(OAFrame_ThingUtility.GenerateThingListSplitByStack(ThingDefOf.Steel, steelCount));
+        things.AddRange(OAFrame_ThingUtility.GenerateThingsSplitByStack(ThingDefOf.Steel, steelCount));
         OAFrame_FixedCaravanUtility.GiveThings(associatedFixedCaravan, things);
 
         foreach (Pawn pawn in associatedFixedCaravan.PawnsListForReading)

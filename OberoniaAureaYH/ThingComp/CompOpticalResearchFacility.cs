@@ -31,6 +31,7 @@ public class CompOpticalResearchFacility : CompFacility
         }
     }
 
+
     public override void PostExposeData()
     {
         base.PostExposeData();

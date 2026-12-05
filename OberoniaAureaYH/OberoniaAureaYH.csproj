@@ -1,27 +1,28 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>OberoniaAurea</RootNamespace>
-    <AssemblyName>OberoniaAureaYH</AssemblyName>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <Deterministic>true</Deterministic>
-    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <OutputPath>Release\</OutputPath>
-  </PropertyGroup>
+	<PropertyGroup>
+		<OutputType>Library</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<RootNamespace>OberoniaAurea</RootNamespace>
+		<AssemblyName>OberoniaAureaYH</AssemblyName>
+		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+		<Deterministic>true</Deterministic>
+		<CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+		<OutputPath>bin\Release\</OutputPath>
+	</PropertyGroup>
 
-  <!-- 定义Mod输出根路径，带[]特殊字符，单独放属性 -->
-  <PropertyGroup>
-    <RimWorldModAssemblyDir>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Mods\[OA]Ratkin Faction Oberonia Aurea\1.7\Assemblies</RimWorldModAssemblyDir>
-  </PropertyGroup>
+	<!-- 定义Mod输出根路径，带[]特殊字符，单独放属性 -->
+	<PropertyGroup>
+		<RimWorldModAssemblyDir>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Mods\[OA]Ratkin Faction Oberonia Aurea\1.7\Assemblies</RimWorldModAssemblyDir>
+	</PropertyGroup>
 
 	<PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
 		<DebugSymbols>true</DebugSymbols>
 		<DebugType>full</DebugType>
 		<Optimize>false</Optimize>
+		<OutputPath>bin\Debug\</OutputPath>
 		<DefineConstants>DEBUG;TRACE</DefineConstants>
 	</PropertyGroup>
 
@@ -36,29 +37,33 @@
 		<DefineConstants>TRACE</DefineConstants>
 	</PropertyGroup>
 
-  <ItemGroup>
-    <Compile Remove="docs\**" />
-    <EmbeddedResource Remove="docs\**" />
-    <None Remove="docs\**" />
-  </ItemGroup>
+	<ItemGroup>
+		<Compile Remove="docs\**" />
+		<EmbeddedResource Remove="docs\**" />
+		<None Remove="docs\**" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Reference Include="0Harmony">
-      <HintPath>E:\ProgramFiles\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies\0Harmony.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Assembly-CSharp.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="OberoniaAurea_Frame">
-      <HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Mods\[OA]Oberonia Aurea Framework\1.7\Assemblies\OberoniaAurea_Frame.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="UnityStubs">
-      <HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\UnityStubs.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-  </ItemGroup>
+	<ItemGroup>
+		<Reference Include="0Harmony">
+			<HintPath>E:\ProgramFiles\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies\0Harmony.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Assembly-CSharp">
+			<HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Assembly-CSharp.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="OberoniaAurea_Frame">
+			<HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Mods\[OA]Oberonia Aurea Framework\1.7\Assemblies\OberoniaAurea_Frame.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="UnityStubs">
+			<HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\UnityStubs.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Waylith">
+		  <HintPath>E:\ProgramFiles\Steam\steamapps\common\RimWorld\Waylith.dll</HintPath>
+		  <Private>False</Private>
+		</Reference>
+	</ItemGroup>
 
 </Project>

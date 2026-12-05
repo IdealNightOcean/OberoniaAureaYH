@@ -229,7 +229,7 @@ public class ResearchSummit_AssistWork : WorldObject_InteractWithFixedCaravanBas
         int silverNum = Mathf.Max(1, workPoints * 10);
         int APpoints = Mathf.Clamp(Mathf.FloorToInt(workPoints * 0.1f), 0, 10);
         OAInteractHandler.Instance.AdjustAssistPoints(APpoints);
-        List<Thing> things = OAFrame_ThingUtility.GenerateThingListSplitByStack(ThingDefOf.Silver, silverNum);
+        IEnumerable<Thing> things = OAFrame_ThingUtility.GenerateThingsSplitByStack(ThingDefOf.Silver, silverNum);
         OAFrame_FixedCaravanUtility.GiveThings(associatedFixedCaravan, things);
         string letterText = text.Translate() + "\n\n" + "OA_RSAssistWork_GetReward".Translate(silverNum, APpoints);
         Find.LetterStack.ReceiveLetter(label.Translate(), letterText, letterDef, this, Faction);

@@ -40,7 +40,7 @@ public class IncidentWorker_ScienceShip_OASupport : IncidentWorker_DropThingsOnM
         ThingDef targeterBombardmentDef = DefDatabase<ThingDef>.GetNamedSilentFail("OrbitalTargeterBombardment");
         if (targeterBombardmentDef is not null)
         {
-            items.AddRange(OAFrame_ThingUtility.GenerateThingListSplitByStack(targeterBombardmentDef, 2));
+            items.AddRange(OAFrame_ThingUtility.GenerateThingsSplitByStack(targeterBombardmentDef, 2));
         }
         parms.gifts = items;
         return true;

@@ -138,12 +138,10 @@ public class IncidentWorker_BirthdayWishes : IncidentWorker
 
             if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, OARK_QuestScriptDefOf.OARK_SDBirthdayVisit, slate))
             {
-                Log.Message("Generated birthday visit quest.");
                 ModUtility.CooldownManager.RegisterRecord(KeyLibrary_CDRecord.SDBirthdayVisit, cdTicks: 35 * 60000);
             }
             else
             {
-                Log.Message("Failed to generate birthday visit quest.");
                 ModUtility.CooldownManager.RegisterRecord(KeyLibrary_CDRecord.SDBirthdayVisit, cdTicks: 5 * 60000);
             }
         }

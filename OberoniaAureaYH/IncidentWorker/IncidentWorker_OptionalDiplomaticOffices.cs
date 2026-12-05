@@ -24,23 +24,14 @@ public class IncidentWorker_OptionalDiplomaticOffices : OberoniaAurea_Frame.Inci
     protected override bool CanFireNowSub(IncidentParms parms)
     {
         if (!base.CanFireNowSub(parms))
-        {
             return false;
-        }
+
         Faction oaFaction = ModUtility.OAFaction;
-        if (oaFaction is null)
-        {
+        if (oaFaction is null || oaFaction.PlayerRelationKind != FactionRelationKind.Ally)
             return false;
-        }
-        if (oaFaction.PlayerRelationKind != FactionRelationKind.Ally)
-        {
-            return false;
-        }
 
-
-        Faction otherFaction = OAFrame_FactionUtility.RandomAvailableFactionOf(validationParams: FactionValidationParams.HostileNormalFaction,
-                                                                               predicater: f => f != oaFaction && f.RelationKindWith(oaFaction) != FactionRelationKind.Hostile);
-
-        return otherFaction is not null;
+        return OAFrame_FactionUtility.GetAvailableFactionsOf(
+            validationParams: FactionValidationParams.HostileNormalFaction,
+            predicater: f => f != oaFaction && f.RelationKindWith(oaFaction) != FactionRelationKind.Hostile).Any();
     }
 }

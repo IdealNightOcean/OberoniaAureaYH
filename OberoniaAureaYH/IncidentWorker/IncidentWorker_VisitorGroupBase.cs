@@ -85,13 +85,11 @@ public abstract class IncidentWorker_VisitorGroupBase : IncidentWorker_NeutralGr
         return true;
     }
 
-    protected virtual List<Pawn> GenerateAndSpawnPawns(IncidentParms parms)
+    protected List<Pawn> GenerateAndSpawnPawns(IncidentParms parms)
     {
         List<Pawn> pawns = GeneratePawns(parms);
         if (pawns.NullOrEmpty())
-        {
             return null;
-        }
 
         Map map = (Map)parms.target;
         foreach (Pawn pawn in pawns)

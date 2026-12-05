@@ -37,15 +37,30 @@ public class JobDriver_TalkWithProspectingLeader : JobDriver_TalkWithAtOnce
 
     private static void AcceptResult(Pawn leader)
     {
+        Map map = leader.Map;
+        Faction faction = leader.Faction;
+        if (map is null || leader.Dead || !faction.IsOAFaction() || faction.HostileTo(Faction.OfPlayer))
+        {
+            return;
+        }
+
         Lord lord = leader.GetLord();
         List<Pawn> pawns = [];
-        if (lord is null)
-        {
+        if (PawnValidator(leader))
             pawns.Add(leader);
-        }
-        else
+
+        if (lord is not null)
         {
-            pawns.AddRange(lord.ownedPawns);
+            foreach (Pawn pawn in lord.ownedPawns)
+            {
+                if (pawn != leader && PawnValidator(pawn))
+                {
+                    pawns.Add(pawn);
+                }
+            }
+            if (pawns.Count <= 0)
+                return;
+
             if (lord.LordJob is ILordJobWithTalk talkILordJob)
             {
                 talkILordJob.DisableTalk(dismiss: false);
@@ -53,13 +68,24 @@ public class JobDriver_TalkWithProspectingLeader : JobDriver_TalkWithAtOnce
             lord.RemoveAllPawns();
         }
 
-        int index = pawns.IndexOf(leader);
-        pawns.Swap(0, index);
+        if (pawns.Count <= 0)
+            return;
+
         Slate slate = new();
+        slate.Set("map", map);
         slate.Set("pawns", pawns);
-        if (!OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out Quest quest, OARK_QuestScriptDefOf.OARK_ProspectingTeam, slate, forced: true))
+        if (!OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(quest: out _,
+                                                                   scriptDef: OARK_QuestScriptDefOf.OARK_ProspectingTeam,
+                                                                   slate: slate,
+                                                                   forced: true,
+                                                                   target: map))
         {
-            LordMaker.MakeNewLord(leader.Faction, new LordJob_ExitMapBest(), leader.MapHeld, pawns);
+            LordMaker.MakeNewLord(faction, new LordJob_ExitMapBest(), map, pawns);
+        }
+
+        bool PawnValidator(Pawn p)
+        {
+            return p.Spawned && !p.Dead && p.Map == map && p.Faction == faction;
         }
     }
 

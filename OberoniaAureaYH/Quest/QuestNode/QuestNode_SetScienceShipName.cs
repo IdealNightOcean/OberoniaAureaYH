@@ -22,6 +22,10 @@ public class QuestNode_InitScienceShip : QuestNode
         slate.Set(storeShipNameAs.GetValue(slate) ?? "shipName", shipName);
 
         ScienceShipLaunchSite launchSite = worldObject.GetValue(slate) as ScienceShipLaunchSite;
-        launchSite?.InitShip(shipName);
+        if (launchSite is not null)
+        {
+            launchSite.InitShip(shipName);
+            QuestGen.quest.AddPart(new QuestPart_LaunchScienceShipOnSuccess { launchSite = launchSite });
+        }
     }
 }
