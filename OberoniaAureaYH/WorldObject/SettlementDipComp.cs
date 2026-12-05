@@ -244,19 +244,20 @@ public static class DeepExchangeUtility
             {
                 QuestScriptDef questScript = tmpPossibleOutcomes.RandomElementByWeight(q => q.Item2).Item1;
                 Slate slate = new();
-                QuestScriptDef questScript = tmpPossibleOutcomes.RandomElementByWeight(q => q.Item2).Item1;
                 if (questScript == OARK_QuestScriptDefOf.OA_UrbanConstruction)
                 {
                     slate.Set("settlement", settlement);
                 }
                 if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out Quest quest, questScript, slate, forced: true))
                 {
-                    text += "\n\n" + "OA_LetterResearchDeepExchangeAdditional".Translate(settlement.Named("SETTLEMENT"), quest.name);
+                    letterTextBuilder.AppendLine();
+                    letterTextBuilder.AppendLine("OA_LetterResearchDeepExchangeAdditional".Translate(settlement.Named("SETTLEMENT"), quest.name));
                 }
                 else
                 {
                     Log.Error($"[OARO] 任务{questScript.defName} 生成失败。");
-                    text += "\n\n" + "OARK_QuestGenerationFailed".Translate(questScript.defName);
+                    letterTextBuilder.AppendLine();
+                    letterTextBuilder.AppendLine("OARK_QuestGenerationFailed".Translate(questScript.defName));
                 }
             }
         }

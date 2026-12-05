@@ -136,7 +136,7 @@ public class QuestPart_GravTechAssistWatcher : QuestPartActivable
         Scribe_Values.Look(ref enabled, nameof(enabled), defaultValue: false);
         Scribe_Values.Look(ref ticksLeft, nameof(ticksLeft), 0);
         Scribe_Values.Look(ref dailyGTP, nameof(dailyGTP), 0);
-        Scribe_Values.Look(ref TotalGTP, nameof(TotalGTP), 0);
-        Scribe_Values.Look(ref ExternalGTAP, nameof(ExternalGTAP), 0);
+        Scribe_Values.Look(ref totalGTP, nameof(totalGTP), 0);
+        Scribe_Values.Look(ref externalGTAP, nameof(externalGTAP), 0);
     }
 }

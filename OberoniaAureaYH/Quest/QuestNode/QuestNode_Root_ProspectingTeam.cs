@@ -12,7 +12,6 @@ public class QuestNode_Root_ProspectingTeam : QuestNode_Root_RefugeeBase
     {
         Faction oaFaction = ModUtility.OAFaction;
         if (oaFaction is null || oaFaction.HostileTo(Faction.OfPlayer))
-        {
             return false;
 
         if (slate.Get<List<Pawn>>("pawns").NullOrEmpty())
