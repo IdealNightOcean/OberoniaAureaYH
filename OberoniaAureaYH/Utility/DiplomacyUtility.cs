@@ -1,4 +1,5 @@
 ﻿using RimWorld;
+using System;
 using UnityEngine;
 using Verse;
 
@@ -6,6 +7,21 @@ namespace OberoniaAurea;
 
 public static class DiplomacyUtility
 {
+    public const float MinimumBaseline = 0.01f;
+    private const float DefaultNegotiationAbility = 1f;
+
+    internal static void TryApplyDiplomacyEffect(string effect, Action apply)
+    {
+        try
+        {
+            apply();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[OARK] {effect}失败：\n{ex}");
+        }
+    }
+
     /// <summary>
     /// 根据交互难度a和交互能力b，确定一般交互的结果。
     /// </summary>
@@ -15,7 +31,7 @@ public static class DiplomacyUtility
     {
         CalculateOutcomeProbCommon(a, b, out float criticalSuccessProb, out float successProb, out float neutralProb, out float failureProb, out _);
 
-        float rand = Random.value;
+        float rand = Rand.Value;
         if (rand < criticalSuccessProb)
             return InteractionOutcome.CriticalSuccess;
 
@@ -34,9 +50,16 @@ public static class DiplomacyUtility
         return InteractionOutcome.CriticalFailure;
     }
 
-    public static TaggedString OutcomeProbabilityInfo(float a, float b)
+    public static TaggedString OutcomeProbabilityInfo(float a, float b) => OutcomeProbabilityInfo(a, b, neutralCountsAsSuccess: false);
+
+    public static TaggedString OutcomeProbabilityInfo(float a, float b, bool neutralCountsAsSuccess)
     {
         CalculateOutcomeProbCommon(a, b, out float criticalSuccessProb, out float successProb, out float neutralProb, out float failureProb, out float criticalFailureProb);
+        if (neutralCountsAsSuccess)
+        {
+            successProb += neutralProb;
+            neutralProb = 0f;
+        }
         return "OARK_InteractionOutcome_PropInfo".Translate(
             criticalSuccessProb.ToStringPercent("0.##").Named("CriticalSuccessProb"),
             successProb.ToStringPercent("0.##").Named("SuccessProb"),
@@ -52,8 +75,19 @@ public static class DiplomacyUtility
     /// <param name="b">交互能力</param>
     public static void CalculateOutcomeProbCommon(float a, float b, out float criticalSuccessProb, out float successProb, out float neutralProb, out float failureProb, out float criticalFailureProb)
     {
-        float bUsed = Mathf.Clamp(b, 0.5f * a, 2f * a);
+        if (!float.IsFinite(a)) a = 1f;
+        else if (a <= 0f) a = MinimumBaseline;
 
+        if (!float.IsFinite(b)) b = 0f;
+
+        // Keep the interval endpoints finite for inputs beyond the normal stat range.
+        if (a > float.MaxValue / 2f)
+        {
+            b /= a;
+            a = 1f;
+        }
+
+        float bUsed = Mathf.Clamp(b, 0.5f * a, 2f * a);
         float delta = Mathf.Clamp((b - a) / a * 0.4f, -0.25f, 0.25f);
 
         float t1 = 0.6f + delta;

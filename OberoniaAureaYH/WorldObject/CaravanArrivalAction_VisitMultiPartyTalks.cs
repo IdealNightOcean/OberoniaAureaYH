@@ -50,7 +50,7 @@ public class CaravanArrivalAction_VisitMultiPartyTalks : CaravanArrivalAction
 
     public static FloatMenuAcceptanceReport CanVisit(Caravan caravan, WorldObject_MultiPartyTalks multiPartyTalks)
     {
-        return multiPartyTalks?.Spawned ?? false;
+        return multiPartyTalks?.CanAttend ?? false;
     }
 
     public static IEnumerable<FloatMenuOption> GetFloatMenuOptions(Caravan caravan, WorldObject_MultiPartyTalks multiPartyTalks)

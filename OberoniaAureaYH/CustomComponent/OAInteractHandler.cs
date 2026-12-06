@@ -36,14 +36,14 @@ public class OAInteractHandler : IExposable
     private int assistPoints;
     public int AssistPoints => assistPoints;
 
-    private float diplomaticSummitFactor = 0f;
+    private float diplomaticSummitFactor = 1f;
     /// <summary>
     /// 利益谈判难度修正系数
     /// </summary>
     public float DiplomaticSummitFactor
     {
         get => diplomaticSummitFactor;
-        set => diplomaticSummitFactor = Mathf.Max(0f, value);
+        set => diplomaticSummitFactor = Mathf.Max(DiplomacyUtility.MinimumBaseline, value);
     }
 
     public int CurAssistPointsCap => InteractUtility.GetCurAssistPointsCap(AllianceDuration());
@@ -68,7 +68,7 @@ public class OAInteractHandler : IExposable
     internal void TickDay()
     {
         DailyAssistPointChange();
-        if (ModUtility.OAFaction.PlayerRelationKind == FactionRelationKind.Ally)
+        if (ModUtility.OAFaction?.PlayerRelationKind == FactionRelationKind.Ally)
         {
             DiplomaticSummitFactor -= 0.005f;
         }

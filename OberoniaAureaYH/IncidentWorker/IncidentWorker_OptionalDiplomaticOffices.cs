@@ -9,14 +9,17 @@ namespace OberoniaAurea;
 //外交斡旋确认
 public class IncidentWorker_OptionalDiplomaticOffices : OberoniaAurea_Frame.IncidentWorker_GiveQuest
 {
-    public string letterText = "OA_OptionalDiplomaticOffices".Translate(ModUtility.OAFaction.NameColored, ModUtility.OAFaction.leader);
-
     protected override bool TryExecuteWorker(IncidentParms parms)
     {
+        Faction faction = ModUtility.OAFaction;
+        if (faction is null)
+            return false;
+
+        TaggedString letterText = "OA_OptionalDiplomaticOffices".Translate(faction.NameColored, faction.leader);
         ChoiceLetter_OptionalQuest coiceLetter_OptionalQuest = (ChoiceLetter_OptionalQuest)LetterMaker.MakeLetter(label: def.letterLabel,
                                                                                                                   text: letterText,
                                                                                                                   def: def.letterDef,
-                                                                                                                  relatedFaction: ModUtility.OAFaction);
+                                                                                                                  relatedFaction: faction);
         coiceLetter_OptionalQuest.questScriptDef = def.questScriptDef;
         coiceLetter_OptionalQuest.StartTimeout(30000);
         Find.LetterStack.ReceiveLetter(coiceLetter_OptionalQuest);

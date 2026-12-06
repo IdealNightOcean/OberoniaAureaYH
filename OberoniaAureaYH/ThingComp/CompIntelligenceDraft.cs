@@ -8,13 +8,12 @@ public class CompIntelligenceDraft : CompHackable
     public override void FinishHack(Pawn hackPawn)
     {
         hackPoint = 0f;
-        if (parent.stackCount > 1)
-        {
+        bool lastDraft = parent.stackCount <= 1;
+        if (!lastDraft)
             parent.stackCount--;
-        }
 
         float rand = Rand.Value;
-        if (rand <= 0.03f)
+        if (hackPawn is not null && rand <= 0.03f)
         {
             bool isSecret = rand < 0.002f;
             float pawnAbility = hackPawn.GetStatValue(StatDefOf.ReadingSpeed);
@@ -42,7 +41,7 @@ public class CompIntelligenceDraft : CompHackable
             }
         }
 
-        if (parent.stackCount <= 1)
+        if (lastDraft)
         {
             base.FinishHack(hackPawn);
         }

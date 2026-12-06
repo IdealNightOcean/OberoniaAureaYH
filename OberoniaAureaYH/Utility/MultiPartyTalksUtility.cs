@@ -71,13 +71,16 @@ public static class MultiPartyTalksUtility
             PerFactionModification(faction);
         }
 
-        if (ratkinFactionCount > 0 && !resultOnly)
+        if (ratkinFactionCount > 0)
         {
             float ratkinBonus = -ratkinFactionCount * 0.05f;
             abilityBaseline += ratkinBonus;
-            expSB.AppendLine("OARK_MultiPartyTalks_Baseline_RatkinFactions".Translate(ratkinFactionCount,
-                                                                                      OAFrame_TextUtility.ColoredPercentNamedArgument(ratkinBonus, KeyLibrary_NamedArgument.Change, includeSign: true, reverse: true))
-                                                                           .Resolve());
+            if (!resultOnly)
+            {
+                expSB.AppendLine("OARK_MultiPartyTalks_Baseline_RatkinFactions".Translate(
+                    ratkinFactionCount,
+                    OAFrame_TextUtility.ColoredPercentNamedArgument(ratkinBonus, KeyLibrary_NamedArgument.Change, includeSign: true, reverse: true)).Resolve());
+            }
         }
 
         abilityBaseline -= 0.5f;
@@ -200,7 +203,7 @@ public static class MultiPartyTalksUtility
         if (oaFaction is null || oaFaction.PlayerRelationKind != FactionRelationKind.Ally)
             return 0f;
 
-        float allianceDurationDays = OAInteractHandler.Instance.AllianceDuration();
+        float allianceDurationDays = OAInteractHandler.Instance?.AllianceDuration() ?? -1f;
         if (allianceDurationDays < 0f)
             return 0f;
 

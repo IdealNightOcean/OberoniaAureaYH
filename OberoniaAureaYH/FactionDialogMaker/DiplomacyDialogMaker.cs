@@ -219,7 +219,7 @@ internal static partial class DiplomacyDialogMaker
             {
                 textBuilder.AppendLine("OARK_ExtraSiteTrader_HostileFaction".Translate(
                     selFaction.Named("SELFACTION"),
-                    dialogCache.Named(KeyLibrary_NamedArgument.SETTLEMENT),
+                    dialogCache.Faction.Named(KeyLibrary_NamedArgument.FACTION),
                     ExtraAssistPointsCostForOAHostileGuest.Named(KeyLibrary_NamedArgument.Value)));
             }
 
@@ -314,17 +314,15 @@ internal static partial class DiplomacyDialogMaker
             DiaNode diaNode = new("OARK_MultiPartyTalks_FactionSelectionNode".Translate(
                 dialogCache.Faction.leader.Named(KeyLibrary_NamedArgument.PAWN),
                 selFactionsNames.Named(KeyLibrary_NamedArgument.FactionNames)));
-            Faction ofPlayer = Faction.OfPlayer;
-            Faction oaFaction = ModUtility.OAFaction;
-
-            foreach ((Faction faction, DiaOption diaOption) in MultiFactionSelectionOptions(selFactions: selFactions,
-                                                                                            linkLateBind: () => MultiPartyTalks_FactionSelectNode(dialogCache, selFactions),
-                                                                                            maxSelections: 5))
+            foreach ((_, DiaOption diaOption) in MultiFactionSelectionOptions(
+                selFactions: selFactions,
+                linkLateBind: () => MultiPartyTalks_FactionSelectNode(dialogCache, selFactions),
+                maxSelections: MaxMultiPartyTalksParticipants))
             {
                 diaNode.options.Add(diaOption);
             }
 
-            if (selFactions.Count >= 3)
+            if (selFactions.Count >= MinMultiPartyTalksParticipants)
             {
                 DiaOption confirmOption = new("Confirm".Translate())
                 {
@@ -364,27 +362,32 @@ internal static partial class DiplomacyDialogMaker
 
             DiaOption confirmOpt = new("Confirm".Translate())
             {
-                action = () =>
+                linkLateBind = () =>
                 {
                     Slate slate = new();
-                    slate.Set("factions", selFactions.ToList());
+                    slate.Set("requestedFactions", selFactions.Where(f => f != dialogCache.Faction).ToList());
                     slate.Set("map", dialogCache.Map);
-                    if (OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, OARK_QuestScriptDefOf.OA_OpportunitySite_MultiPartyTalks, slate, forced: true))
-                    {
-                        ModUtility.CooldownManager.RegisterRecord(key: KeyLibrary_CDRecord.RequestMultiPartyTalks,
-                                                                  cdTicks: CooldownTicks_MultiPartyTalks,
-                                                                  removeWhenExpired: true);
+                    QuestScriptDef script = OARK_QuestScriptDefOf.OA_OpportunitySite_MultiPartyTalks;
 
-                        Faction.OfPlayer.TryAffectGoodwillWith(other: dialogCache.Faction,
-                                                               goodwillChange: -GoodwillThresholdForMultiPartyTalks,
-                                                               reason: OARK_HistoryEventDefOf.OARK_DiplomacyInteraction);
-                        if (baselineNegotiationAbility < 2f)
-                        {
-                            OAInteractHandler.Instance.AdjustAssistPoints(-ExtraAssistPointsCostForUnnecessaryMultiPartyTalks);
-                        }
+                    if (!script.root.TestRun(slate.DeepCopy()) ||
+                        !OAFrame_QuestUtility.TryGenerateQuestAndMakeAvailable(out _, script, slate, forced: true))
+                    {
+                        Messages.Message("OARK_QuestGenerationFailed".Translate(script.defName), MessageTypeDefOf.RejectInput);
+                        return MultiPartyTalks_FactionSelectNode(dialogCache, selFactions);
                     }
-                },
-                linkLateBind = () => MultiPartyTalks_ConfirmNode(dialogCache, selFactions)
+
+                    ModUtility.CooldownManager.RegisterRecord(key: KeyLibrary_CDRecord.RequestMultiPartyTalks,
+                                                              cdTicks: CooldownTicks_MultiPartyTalks,
+                                                              removeWhenExpired: true);
+
+                    Faction.OfPlayer.TryAffectGoodwillWith(other: dialogCache.Faction,
+                                                           goodwillChange: -GoodwillThresholdForMultiPartyTalks,
+                                                           reason: OARK_HistoryEventDefOf.OARK_DiplomacyInteraction);
+                    if (baselineNegotiationAbility < 2f)
+                        OAInteractHandler.Instance.AdjustAssistPoints(-ExtraAssistPointsCostForUnnecessaryMultiPartyTalks);
+
+                    return MultiPartyTalks_ConfirmNode(dialogCache, selFactions);
+                }
             };
 
             if (baselineNegotiationAbility < 2f && OAInteractHandler.Instance.AssistPoints < ExtraAssistPointsCostForUnnecessaryMultiPartyTalks)

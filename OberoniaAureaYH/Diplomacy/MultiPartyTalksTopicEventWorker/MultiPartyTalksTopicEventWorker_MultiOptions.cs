@@ -13,7 +13,7 @@ public abstract class MultiPartyTalksTopicEventWorker_MultiOptions : MultiPartyT
 
         rootNode.options.AddRange(Choices(eventData));
 
-        Find.WindowStack.Add(new Dialog_NodeTree(rootNode));
+        Find.WindowStack.Add(new Dialog_NodeTree(rootNode) { forcePause = true });
         return true;
     }
 }

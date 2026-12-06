@@ -67,12 +67,14 @@ public class MultiPartyTalksTopicEventWorker_HeavyRain : MultiPartyTalksTopicEve
     private static DiaNode SelfLateBind(MultiPartyTalksTopicEventData eventData)
     {
         IEnumerable<Pawn> pawns = MultiPartyTalksUtility.GetCaravanPawns(eventData);
+        HediffDef flu = HediffDef.Named("Flu");
         List<Pawn> patients = [];
         foreach (Pawn p in pawns)
         {
-            if (p.GetStatValue(StatDefOf.ImmunityGainSpeed) < 1.5f)
+            if (p is not null && !p.Dead && p.RaceProps.Humanlike && p.GetStatValue(StatDefOf.ImmunityGainSpeed) < 1.5f)
             {
-                p.health?.GetOrAddHediff(HediffDefOf.FleshmassLung);
+                p.health.AddHediff(flu);
+                patients.Add(p);
             }
         }
 

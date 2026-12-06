@@ -18,6 +18,9 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
     private bool isSeriousTopic;
     private List<Faction> topicFactions;
 
+    private bool CanResolve => talksSite is { CanAttend: true, IsWorking: true, AssociatedFixedCaravan: not null }
+                               && !ArchivedOnly;
+
     public override bool CanDismissWithRightClick => false;
 
     public override void ExposeData()
@@ -43,7 +46,7 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
     {
         get
         {
-            if (talksSite is null || !talksSite.IsWorking || talksSite.Destroyed || ArchivedOnly)
+            if (!CanResolve)
             {
                 yield return Option_Close;
                 yield break;
@@ -51,7 +54,7 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
 
             yield return Option_DeepStatement;
             yield return Option_ShallowStatement;
-            yield return Option_Ingore;
+            yield return Option_Ignore;
 
             yield return Option_Postpone;
         }
@@ -59,59 +62,41 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
 
     private DiaOption Option_DeepStatement => new("OARK_MultiPartyTalksTopic_DeepStatement".Translate())
     {
-        action = delegate
-        {
-            try
-            {
-                Statement(isDeepStatement: true);
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"[OARK] 在多方会谈议题标题出现异常：\n{ex}");
-            }
-
-            talksSite?.OnTopicSettled();
-            Find.LetterStack.RemoveLetter(this);
-        },
+        action = () => ResolveTopic(() => Statement(isDeepStatement: true)),
         resolveTree = true
     };
 
     private DiaOption Option_ShallowStatement => new("OARK_MultiPartyTalksTopic_ShallowStatement".Translate())
     {
-        action = delegate
-        {
-            try
-            {
-                Statement(isDeepStatement: false);
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"[OARK] 在多方会谈议题标题出现异常：\n{ex}");
-            }
-            talksSite?.OnTopicSettled();
-            Find.LetterStack.RemoveLetter(this);
-        },
+        action = () => ResolveTopic(() => Statement(isDeepStatement: false)),
         resolveTree = true
     };
 
-    private DiaOption Option_Ingore => new("OARK_MultiPartyTalksTopic_Ingore".Translate())
+    private DiaOption Option_Ignore => new("OARK_MultiPartyTalksTopic_Ingore".Translate())
     {
-        action = delegate
-        {
-            try
-            {
-                Ingore();
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"[OARK] 在多方会谈议题标题出现异常：\n{ex}");
-            }
-
-            talksSite?.OnTopicSettled();
-            Find.LetterStack.RemoveLetter(this);
-        },
+        action = () => ResolveTopic(Ignore),
         resolveTree = true
     };
+
+    private void ResolveTopic(Action action)
+    {
+        if (!CanResolve)
+            return;
+
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[OARK] 多方会谈议题结算失败：\n{ex}");
+        }
+        finally
+        {
+            talksSite?.OnTopicSettled();
+            Find.LetterStack.RemoveLetter(this);
+        }
+    }
 
     public override void Removed()
     {
@@ -122,17 +107,15 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
 
     private bool IsSuccessfulTopic()
     {
-        float usedBaseline = topicNegotiationAbility;
-        float pawnNegotiationAbility = OAFrame_PawnUtility.GetMaxStatOfPawns(talksSite.AssociatedFixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
-        if (talksSite.Faction.leader is not null && talksSite.AssociatedFixedCaravan.PawnsListForReading.Contains(talksSite.Faction.leader))
-        {
-            usedBaseline *= 0.95f;
-        }
+        float usedBaseline = talksSite.ApplyPlayerLeaderBonus(topicNegotiationAbility);
+        float pawnNegotiationAbility = OAFrame_PawnUtility.GetMaxStatOfPawns(
+            pawns: talksSite.AssociatedFixedCaravan.PawnsListForReading,
+            statDef: StatDefOf.NegotiationAbility);
         InteractionOutcome outcome = DiplomacyUtility.DetermineOutcomeCommon(usedBaseline, pawnNegotiationAbility);
         return outcome >= InteractionOutcome.Neutral;
     }
 
-    private void Ingore()
+    private void Ignore()
     {
         StringBuilder textBuilder = new(256);
         if (talksSite?.AssociatedFixedCaravan is not null)
@@ -171,7 +154,7 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
             if (isSuccessful)
             {
                 rewardData.BaselineAdjust = -Rand.Range(0.05f, 0.1f);
-                rewardData.AssintPoints = isSeriousTopic ? 10 : 5;
+                rewardData.AssistPoints = isSeriousTopic ? 10 : 5;
                 rewardData.RoyalFavor = isSeriousTopic ? 5 : 2;
 
                 rewardData.OrganizerGoodwill = 10;
@@ -204,10 +187,10 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
             }
         }
 
-        ApplyCommonReward(rewardData);
+        ApplyCommonReward(ref rewardData);
 
         StringBuilder textBuilder = new(256);
-        textBuilder.AppendLine(RewardDataText(rewardData));
+        textBuilder.AppendLine(RewardDataText(rewardData, isSuccessful));
 
         Dialog_NodeTreeWithFactionInfo confirmNodeTree = OAFrame_DiaUtility.DefaultConfirmDiaNodeTreeWithFactionInfo(textBuilder.ToString(), talksSite?.Faction);
         Find.WindowStack.Add(confirmNodeTree);
@@ -243,19 +226,30 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
         eventDef.Worker.TryTriggerEvent(eventData);
     }
 
-    private void ApplyCommonReward(TopicRewardData rewardData)
+    private void ApplyCommonReward(ref TopicRewardData rewardData)
     {
         Faction ofPlayer = Faction.OfPlayer;
-        Faction oaFaction = ModUtility.OAFaction;
+        Faction organizer = talksSite.Faction;
 
         if (rewardData.BaselineAdjust != 0f)
+        {
+            float previousBaseline = talksSite.BaselineNegotiationAbility;
             talksSite.AdjustBaselineNegotiationAbility(rewardData.BaselineAdjust);
+            rewardData.BaselineAdjust = talksSite.BaselineNegotiationAbility - previousBaseline;
+        }
 
+        if (rewardData.AssistPoints != 0)
+        {
+            OAInteractHandler handler = OAInteractHandler.Instance;
+            int previousPoints = handler.AssistPoints;
+            handler.AdjustAssistPoints(rewardData.AssistPoints);
+            rewardData.AssistPoints = handler.AssistPoints - previousPoints;
+        }
 
         if (rewardData.OrganizerGoodwill != 0)
         {
-            ofPlayer.TryAffectGoodwillWith(other: talksSite.Faction,
-                                           goodwillChange: rewardData.TopicFactionsGoodwill,
+            ofPlayer.TryAffectGoodwillWith(other: organizer,
+                                           goodwillChange: rewardData.OrganizerGoodwill,
                                            reason: OARK_HistoryEventDefOf.OARK_DiplomacyInteraction,
                                            lookTarget: talksSite);
         }
@@ -264,7 +258,7 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
         {
             foreach (Faction f in topicFactions)
             {
-                if (f != oaFaction)
+                if (f != organizer)
                 {
                     ofPlayer.TryAffectGoodwillWith(other: f,
                                                    goodwillChange: rewardData.TopicFactionsGoodwill,
@@ -276,17 +270,24 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
 
         if (rewardData.OtherFactionsGoodwill != 0)
         {
+            bool hasOtherFactions = false;
             foreach (Faction f in talksSite.ParticipantFactions)
             {
-                if (f == oaFaction || topicFactions.Contains(f))
+                if (f == organizer || topicFactions.Contains(f))
                     continue;
 
                 ofPlayer.TryAffectGoodwillWith(other: f,
-                                               goodwillChange: rewardData.TopicFactionsGoodwill,
+                                               goodwillChange: rewardData.OtherFactionsGoodwill,
                                                reason: OARK_HistoryEventDefOf.OARK_DiplomacyInteraction,
                                                lookTarget: talksSite);
+                hasOtherFactions = true;
             }
+            if (!hasOtherFactions)
+                rewardData.OtherFactionsGoodwill = 0;
         }
+
+        if (!topicFactions.Any(f => f != organizer))
+            rewardData.TopicFactionsGoodwill = 0;
 
         FixedCaravan fixedCaravan = talksSite.AssociatedFixedCaravan;
         if (fixedCaravan is null)
@@ -300,39 +301,48 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
 
         (Pawn negotiator, _) = OAFrame_PawnUtility.GetMaxStatPawn(fixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
 
-        if (negotiator is null)
-            return;
+        if (negotiator?.royalty is not null && organizer.def.HasRoyalTitles)
+        {
+            if (rewardData.RoyalFavor != 0)
+                negotiator.royalty.GainFavor(organizer, rewardData.RoyalFavor);
+        }
+        else
+        {
+            rewardData.RoyalFavor = 0;
+        }
 
-        if (rewardData.RoyalFavor != 0)
-            negotiator.royalty.GainFavor(talksSite.Faction, rewardData.RoyalFavor);
-
-        if (rewardData.NegotiatorXP != 0)
-            negotiator.skills?.Learn(SkillDefOf.Social, rewardData.NegotiatorXP);
+        if (negotiator?.skills is not null)
+            negotiator.skills.Learn(SkillDefOf.Social, rewardData.NegotiatorXP);
+        else
+            rewardData.NegotiatorXP = 0;
     }
 
-    private string RewardDataText(TopicRewardData rewardData)
+    private string RewardDataText(TopicRewardData rewardData, bool successful)
     {
         GrammarRequest grammarRequest = new();
         grammarRequest.Includes.Add(OARK_RulePackDef.OARK_MultiPartyTalks_TopicOutcome);
 
         grammarRequest.Rules.AddRange(GrammarUtility.RulesForFaction(KeyLibrary_NamedArgument.FACTION, talksSite.Faction));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.BaselineAdjust), OAFrame_TextUtility.ColoredPercentString(rewardData.BaselineAdjust, includeSign: true, reverse: true)));
-        grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.AssintPoints), OAFrame_TextUtility.ColoredIntString(rewardData.AssintPoints, includeSign: true)));
+        grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.AssistPoints), OAFrame_TextUtility.ColoredIntString(rewardData.AssistPoints, includeSign: true)));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.RoyalFavor), OAFrame_TextUtility.ColoredIntString(rewardData.RoyalFavor, includeSign: true)));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.IntelligenceDraftCount), rewardData.IntelligenceDraftCount.ToString()));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.OrganizerGoodwill), OAFrame_TextUtility.ColoredIntString(rewardData.OrganizerGoodwill, includeSign: true)));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.TopicFactionsGoodwill), OAFrame_TextUtility.ColoredIntString(rewardData.TopicFactionsGoodwill, includeSign: true)));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.OtherFactionsGoodwill), OAFrame_TextUtility.ColoredIntString(rewardData.OtherFactionsGoodwill, includeSign: true)));
-        grammarRequest.Rules.Add(new Rule_String(KeyLibrary_NamedArgument.TopicFactionsName, string.Join(", ", topicFactions.Select(f => f.NameColored))));
+        grammarRequest.Rules.Add(new Rule_String(KeyLibrary_NamedArgument.TopicFactionsName,
+            string.Join(", ", topicFactions.Where(f => f != talksSite.Faction).Select(f => f.NameColored))));
         grammarRequest.Rules.Add(new Rule_String(nameof(rewardData.NegotiatorXP), rewardData.NegotiatorXP.ToString()));
 
         grammarRequest.Constants.Add(nameof(rewardData.BaselineAdjust), rewardData.BaselineAdjust.ToString("0.###"));
-        grammarRequest.Constants.Add(nameof(rewardData.AssintPoints), rewardData.AssintPoints.ToString());
+        grammarRequest.Constants.Add(nameof(rewardData.AssistPoints), rewardData.AssistPoints.ToString());
         grammarRequest.Constants.Add(nameof(rewardData.RoyalFavor), rewardData.RoyalFavor.ToString());
         grammarRequest.Constants.Add(nameof(rewardData.IntelligenceDraftCount), rewardData.IntelligenceDraftCount.ToString());
         grammarRequest.Constants.Add(nameof(rewardData.OrganizerGoodwill), rewardData.OrganizerGoodwill.ToString());
         grammarRequest.Constants.Add(nameof(rewardData.TopicFactionsGoodwill), rewardData.TopicFactionsGoodwill.ToString());
         grammarRequest.Constants.Add(nameof(rewardData.OtherFactionsGoodwill), rewardData.OtherFactionsGoodwill.ToString());
+        grammarRequest.Constants.Add(nameof(rewardData.NegotiatorXP), rewardData.NegotiatorXP.ToString());
+        grammarRequest.Constants.Add(nameof(successful), successful.ToString());
 
         return GrammarResolver.Resolve("r_text", grammarRequest);
     }
@@ -344,8 +354,8 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
 
         grammarRequest.Rules.Add(new Rule_String(KeyLibrary_NamedArgument.TopicFactionsName, string.Join(", ", topicFactions.Select(f => f.NameColored))));
 
-        grammarRequest.Constants.Add(nameof(talksSite.TotalTopics), talksSite.TotalTopics.ToString());
-        grammarRequest.Constants.Add(nameof(talksSite.TriggeredTopics), talksSite.TriggeredTopics.ToString());
+        grammarRequest.Constants.Add("isFirstTopic", (talksSite.TriggeredTopics == 1).ToString());
+        grammarRequest.Constants.Add("isLastTopic", (talksSite.TriggeredTopics >= talksSite.TotalTopics).ToString());
         grammarRequest.Constants.Add(nameof(isSeriousTopic), isSeriousTopic.ToString());
 
         return GrammarResolver.Resolve("r_text", grammarRequest);
@@ -354,7 +364,7 @@ public class ChoiceLetter_MultiPartyTalksTopic : ChoiceLetter
     private struct TopicRewardData
     {
         public float BaselineAdjust { get; set; }
-        public int AssintPoints { get; set; }
+        public int AssistPoints { get; set; }
         public int RoyalFavor { get; set; }
         public int IntelligenceDraftCount { get; set; }
         public int OrganizerGoodwill { get; set; }

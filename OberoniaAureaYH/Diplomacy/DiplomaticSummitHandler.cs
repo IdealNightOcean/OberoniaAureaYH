@@ -30,6 +30,8 @@ public class DiplomaticSummitHandler(Settlement settlement) : IExposable, IFixed
 
     private int ticksRemaining;
 
+    private bool IsValid => settlement is { Destroyed: false, Faction: not null } && associatedFixedCaravan is { Destroyed: false, Spawned: true };
+
     public string FixedCaravanWorkDesc()
     {
         float baselineNegotiationAbility = DiplomaticSummitUtility.GetBaselineNegotiationAbility(negotiatingTeamLevel);
@@ -49,11 +51,11 @@ public class DiplomaticSummitHandler(Settlement settlement) : IExposable, IFixed
         this.negotiant = negotiant;
         Find.WindowStack.Add
         (
-            new Dialog_MessageBox("OA_ConfirmDiplomaticSummit".Translate(settlement.Named(KeyLibrary_NamedArgument.SETTLEMENT)),
-                                  "Confirm".Translate(),
-                                  delegate { ConfirmSummit(caravan); },
-                                  "Cancel".Translate(),
-                                  CancelWork,
+            new Dialog_MessageBox(text: "OA_ConfirmDiplomaticSummit".Translate(settlement.Named(KeyLibrary_NamedArgument.SETTLEMENT)),
+                                  buttonAText: "Confirm".Translate(),
+                                  buttonAAction: delegate { ConfirmSummit(caravan); },
+                                  buttonBText: "Cancel".Translate(),
+                                  buttonBAction: CancelWork,
                                   buttonADestructive: false
             )
         );
@@ -67,13 +69,12 @@ public class DiplomaticSummitHandler(Settlement settlement) : IExposable, IFixed
         text += ("OA_DiplomaticSummitNegotiatingTeamLevel" + negotiatingTeamLevel.ToString()).Translate();
         Find.WindowStack.Add
         (
-            new Dialog_MessageBox(text,
-                                 "Confirm".Translate(),
-                                 delegate { TryStartSummit(caravan); },
-                                 "Cancel".Translate(),
-                                 CancelWork,
-                                 buttonADestructive: false
-            )
+            new Dialog_MessageBox(text: text,
+                                  buttonAText: "Confirm".Translate(),
+                                  buttonAAction: delegate { TryStartSummit(caravan); },
+                                  buttonBText: "Cancel".Translate(),
+                                  buttonBAction: CancelWork,
+                                  buttonADestructive: false)
         );
     }
 
@@ -94,66 +95,59 @@ public class DiplomaticSummitHandler(Settlement settlement) : IExposable, IFixed
 
     public void WorkTick()
     {
-        if (isWorking && ticksRemaining-- == 0)
-        {
-            EndWork(interrupt: false, convertToCaravan: true);
-        }
+        if (!isWorking || ticksRemaining-- > 0)
+            return;
+
+        EndWork(convertToCaravan: true, applyOutcome: IsValid ? FinishWork : null);
     }
 
     private void FinishWork()
     {
-        DiplomaticSummitUtility.ApplyEffect(negotiatingTeamLevel, associatedFixedCaravan, settlement, negotiant);
-        settlementDipComp?.Notify_DiplomaticSummitEnd(interrupt: false);
+        FixedCaravan caravan = associatedFixedCaravan is { Destroyed: false, Spawned: true } ? associatedFixedCaravan : null;
+        DiplomaticSummitUtility.ApplyEffect(negotiatingTeamLevel, caravan, settlement, negotiant);
     }
 
     public void PreConvertToCaravanByPlayer()
     {
-        DiplomaticSummitUtility.Outcome_LeaveHalfway(settlement);
-        settlementDipComp?.Notify_DiplomaticSummitEnd(interrupt: false);
-        EndWork(interrupt: true, convertToCaravan: false);
+        bool leftMidway = isWorking && IsValid;
+        EndWork(convertToCaravan: false, applyOutcome: leftMidway ? () => DiplomaticSummitUtility.Outcome_LeaveHalfway(settlement) : null);
     }
 
     public void PostConvertToCaravan(Caravan caravan) { }
 
-    private void EndWork(bool interrupt, bool convertToCaravan)
+    private void EndWork(bool convertToCaravan, Action applyOutcome = null)
     {
-        if (isWorking)
+        isWorking = false;
+        try
         {
-            isWorking = false;
-            if (interrupt)
+            applyOutcome?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[OARK] 利益谈判结算失败：\n{ex}");
+        }
+        finally
+        {
+            try
             {
-                settlementDipComp?.Notify_DiplomaticSummitEnd(interrupt: false);
+                if (convertToCaravan && associatedFixedCaravan is { Destroyed: false, Spawned: true } fixedCaravan)
+                {
+                    if (fixedCaravan.PawnsCount > 0)
+                        OAFrame_FixedCaravanUtility.ConvertToCaravan(fixedCaravan);
+                    else
+                        fixedCaravan.Destroy();
+                }
             }
-            else
+            finally
             {
-                FinishWork();
+                Reset();
+                if (settlementDipComp?.DiplomaticSummitHandler == this)
+                    settlementDipComp.Notify_DiplomaticSummitEnd(interrupt: applyOutcome is null);
             }
         }
-
-        if (convertToCaravan && associatedFixedCaravan is not null)
-        {
-            OAFrame_FixedCaravanUtility.ConvertToCaravan(associatedFixedCaravan);
-        }
-
-        Reset();
     }
 
-    private void CancelWork()
-    {
-        if (isWorking)
-        {
-            EndWork(interrupt: true, convertToCaravan: true);
-        }
-        else
-        {
-            if (associatedFixedCaravan is not null)
-            {
-                OAFrame_FixedCaravanUtility.ConvertToCaravan(associatedFixedCaravan);
-            }
-            settlementDipComp?.Notify_DiplomaticSummitEnd(interrupt: true);
-            Reset();
-        }
-    }
+    private void CancelWork() => EndWork(convertToCaravan: true);
 
     private void Reset()
     {
@@ -161,16 +155,17 @@ public class DiplomaticSummitHandler(Settlement settlement) : IExposable, IFixed
         negotiatingTeamLevel = NegotiatingTeamLevel.Standard;
         ticksRemaining = TicksNeeded;
         associatedFixedCaravan = null;
+        negotiant = null;
     }
 
     public void ExposeData()
     {
-        Scribe_References.Look(ref associatedFixedCaravan, "associatedFixedCaravan");
-        Scribe_References.Look(ref negotiant, "negotiant");
+        Scribe_References.Look(ref associatedFixedCaravan, nameof(associatedFixedCaravan));
+        Scribe_References.Look(ref negotiant, nameof(negotiant));
 
-        Scribe_Values.Look(ref isWorking, "workStart", defaultValue: false);
-        Scribe_Values.Look(ref negotiatingTeamLevel, "negotiatingTeamLevel", NegotiatingTeamLevel.Standard);
-        Scribe_Values.Look(ref ticksRemaining, "ticksRemaining", -1);
+        Scribe_Values.Look(ref isWorking, nameof(isWorking), defaultValue: false);
+        Scribe_Values.Look(ref negotiatingTeamLevel, nameof(negotiatingTeamLevel), NegotiatingTeamLevel.Standard);
+        Scribe_Values.Look(ref ticksRemaining, nameof(ticksRemaining), -1);
 
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
@@ -209,12 +204,21 @@ public static class DiplomaticSummitUtility
     {
         float usedBaseline = GetBaselineNegotiationAbility(negotiatingTeamLevel);
         usedBaseline *= OAInteractHandler.Instance.DiplomaticSummitFactor;
-        if (fixedCaravan.PawnsListForReading.Contains(Faction.OfPlayer.leader))
+        if (Faction.OfPlayer.leader is Pawn leader && fixedCaravan?.PawnsListForReading.Contains(leader) == true)
         {
             usedBaseline *= 0.95f;
         }
 
-        float negotiationAbility = negotiator.GetStatValue(StatDefOf.NegotiationAbility);
+        float negotiationAbility = 1f;
+        if (negotiator is not null)
+        {
+            (negotiator, negotiationAbility) = OAFrame_PawnUtility.GetMaxStatPawn(fixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
+        }
+        else
+        {
+            negotiationAbility = negotiator.GetStatValue(StatDefOf.NegotiationAbility);
+        }
+
         InteractionOutcome outcome = DiplomacyUtility.DetermineOutcomeCommon(usedBaseline, negotiationAbility);
         if (outcome == InteractionOutcome.Neutral) outcome = InteractionOutcome.Success;
 
@@ -222,7 +226,8 @@ public static class DiplomaticSummitUtility
 
         DiplomacyRewardData rewardData = new();
         StringBuilder letterTextBuilder = new(128);
-        letterTextBuilder.AppendLine($"OARK_DiplomaticSummitOutcomeText_{outcome}".Translate(settlement.Named(KeyLibrary_NamedArgument.SETTLEMENT)));
+        letterTextBuilder.AppendLine($"OARK_DiplomaticSummitOutcomeText_{outcome}".Translate(
+            settlement.Named(KeyLibrary_NamedArgument.SETTLEMENT), faction.Named(KeyLibrary_NamedArgument.FACTION)));
         letterTextBuilder.AppendLine();
         letterTextBuilder.AppendLine();
 
@@ -230,9 +235,9 @@ public static class DiplomaticSummitUtility
         {
             case InteractionOutcome.CriticalSuccess:
                 {
-                    rewardData.Gifts.AddRange(OAFrame_ThingUtility.GenerateThingListSplitByStack(ThingDefOf.Silver, 1500));
                     rewardData.OrganizerFactionGoodwill = 30;
-                    rewardData.OrganizerFactionGoodwill = 60;
+                    rewardData.AssistPoints = 60;
+                    rewardData.NegotiatorXpGain = 8000;
                     rewardData.HistoryEvent = OARK_HistoryEventDefOf.OA_DiplomaticSummit_Triumph;
                     rewardData.LetterDef = LetterDefOf.PositiveEvent;
                     break;
@@ -288,21 +293,32 @@ public static class DiplomaticSummitUtility
                 faction.Named(KeyLibrary_NamedArgument.FACTION),
                 OAFrame_TextUtility.ColoredIntNamedArgument(rewardData.AssistPoints, KeyLibrary_NamedArgument.Change, includeSign: true)));
         }
-        if (!rewardData.Gifts.NullOrEmpty())
+        if (outcome == InteractionOutcome.CriticalSuccess && fixedCaravan is { PawnsCount: > 0 })
         {
-            OAInteractHandler.Instance.AdjustAssistPoints(rewardData.AssistPoints);
-            letterTextBuilder.AppendLine("OAFrame_GetThings".Translate(GenLabel.ThingsLabel(rewardData.Gifts).Named(KeyLibrary_NamedArgument.ThingsLabel)));
+            DiplomacyUtility.TryApplyDiplomacyEffect("发放利益谈判礼物", () =>
+            {
+                rewardData.Gifts.AddRange(OAFrame_ThingUtility.GenerateThingListSplitByStack(ThingDefOf.Silver, 1500));
+                OAFrame_FixedCaravanUtility.GiveThings(fixedCaravan, rewardData.Gifts);
+                letterTextBuilder.AppendLine("OAFrame_GetThings".Translate(GenLabel.ThingsLabel(rewardData.Gifts).Named(KeyLibrary_NamedArgument.ThingsLabel)));
+            });
         }
         if (rewardData.NegotiatorXpGain != 0 && negotiator?.skills is not null)
         {
-            negotiator.skills.Learn(SkillDefOf.Intellectual, rewardData.NegotiatorXpGain);
-            letterTextBuilder.AppendLine("PeaceTalksSocialXPGain".Translate(negotiator.LabelShort, rewardData.NegotiatorXpGain, negotiator.Named(KeyLibrary_NamedArgument.PAWN)));
+            DiplomacyUtility.TryApplyDiplomacyEffect("发放利益谈判经验", () =>
+            {
+                negotiator.skills.Learn(SkillDefOf.Intellectual, rewardData.NegotiatorXpGain);
+                letterTextBuilder.AppendLine("OAFrame_PawnGetSkillXP".Translate(
+                    SkillDefOf.Intellectual.Named(KeyLibrary_NamedArgument.SKILL),
+                    rewardData.NegotiatorXpGain.Named(KeyLibrary_NamedArgument.Value),
+                    negotiator.Named(KeyLibrary_NamedArgument.PAWN)));
+            });
         }
 
         letterTextBuilder.AppendLine();
         letterTextBuilder.AppendLine();
-        letterTextBuilder.Append(DiplomacyUtility.OutcomeProbabilityInfo(usedBaseline, negotiationAbility));
+        letterTextBuilder.Append(DiplomacyUtility.OutcomeProbabilityInfo(usedBaseline, negotiationAbility, neutralCountsAsSuccess: true));
 
+        OAInteractHandler.Instance.OnDiplomaticSummitTriggered();
         Find.LetterStack.ReceiveLetter(
             label: $"OARK_DiplomaticSummitOutcome_{outcome}".Translate(),
             text: letterTextBuilder.ToTaggedString(),
@@ -310,7 +326,6 @@ public static class DiplomaticSummitUtility
             lookTargets: settlement,
             relatedFaction: faction);
 
-        OAInteractHandler.Instance.OnDiplomaticSummitTriggered();
     }
     public static void Outcome_LeaveHalfway(Settlement settlement)
     {

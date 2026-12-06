@@ -13,11 +13,13 @@ namespace OberoniaAurea;
 
 public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanBase
 {
-    public int TotalTopics => participantFactions.Count - 1;
+    public int TotalTopics => Mathf.Max(0, participantFactions.Count - 1);
     private int triggeredTopics;
     public int TriggeredTopics => triggeredTopics;
     private int settledTopics;
-    private int nextTopicForceTriggeredTick;
+    private bool completed;
+
+    public bool CanAttend => Spawned && Faction is not null && !completed;
 
     private float baselineNegotiationAbility = 0.75f;
     private float testPawnNegotiationAbility = 1f;
@@ -33,47 +35,47 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
         Scribe_Values.Look(ref triggeredTopics, nameof(triggeredTopics), 0);
         Scribe_Values.Look(ref settledTopics, nameof(settledTopics), 0);
         Scribe_Values.Look(ref baselineNegotiationAbility, nameof(baselineNegotiationAbility), 0.75f);
-        Scribe_Values.Look(ref nextTopicForceTriggeredTick, nameof(nextTopicForceTriggeredTick), 0);
+        Scribe_Values.Look(ref completed, nameof(completed), false);
+
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
-            RefreshOutcomePropsExplanation();
+            if (Faction is not null && !participantFactions.Any(f => f == Faction))
+            {
+                InitializeParticipants();
+            }
+            else
+            {
+                SetBaselineNegotiationAbility(baselineNegotiationAbility);
+            }
         }
     }
 
-    public void AdjustBaselineNegotiationAbility(float change)
-    {
-        baselineNegotiationAbility += change;
-        RefreshOutcomePropsExplanation();
-    }
+    public void AdjustBaselineNegotiationAbility(float change) => SetBaselineNegotiationAbility(baselineNegotiationAbility + change);
+
     public void SetBaselineNegotiationAbility(float newbaseline)
     {
-        baselineNegotiationAbility = baselineNegotiationAbility = Mathf.Max(0f, newbaseline);
+        baselineNegotiationAbility = float.IsFinite(newbaseline) ? Mathf.Max(DiplomacyUtility.MinimumBaseline, newbaseline) : 0.75f;
         RefreshOutcomePropsExplanation();
     }
 
     public void OnTopicSettled()
     {
-        settledTopics++;
+        settledTopics = Mathf.Min(settledTopics + 1, triggeredTopics);
         if (settledTopics >= TotalTopics)
-        {
-            if (isWorking)
-            {
-                EndWork();
-            }
-            else
-            {
-                InteractionOutcome outcomeType = DiplomacyUtility.DetermineOutcomeCommon(baselineNegotiationAbility, Rand.Range(0.8f, 1.2f));
-                ApplyOutcome(outcomeType);
-                QuestUtility.SendQuestTargetSignals(questTags, "Resolved", this.Named(KeyLibrary_NamedArgument.SUBJECT));
-            }
-        }
+            ticksRemaining = 0;
     }
 
     public override void PostAdd()
     {
         base.PostAdd();
-        nextTopicForceTriggeredTick = Find.TickManager.TicksGame + 30 * 2500;
-        participantFactions.Add(this.Faction);
+        InitializeParticipants();
+    }
+
+    private void InitializeParticipants()
+    {
+        if (Faction is not null && !participantFactions.Contains(Faction))
+            participantFactions.Add(Faction);
+
         float initBaseline = MultiPartyTalksUtility.CalculateBaselineNegotiationAbility(participantFactions, resultOnly: true, out _);
         SetBaselineNegotiationAbility(initBaseline);
     }
@@ -90,7 +92,7 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
             sb.AppendLine();
             sb.AppendLine("————————");
             sb.AppendLine("DEV: ");
-            sb.AppendLine($"测试谈判能力：{baselineNegotiationAbility.ToStringPercent()}");
+            sb.AppendLine($"测试谈判能力：{testPawnNegotiationAbility.ToStringPercent()}");
             if (!String.IsNullOrEmpty(OutcomePropExplanation))
             {
                 sb.Append(OutcomePropExplanation);
@@ -101,6 +103,9 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
 
     public override bool StartWork(Caravan caravan)
     {
+        if (!CanAttend)
+            return false;
+
         Pawn pawn = BestCaravanPawnUtility.FindBestDiplomat(caravan);
         if (pawn is null)
         {
@@ -117,43 +122,96 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
         return false;
     }
 
+    protected override void TickInterval(int delta)
+    {
+        if (completed)
+        {
+            Destroy();
+            return;
+        }
+
+        if (isWorking && associatedFixedCaravan is not { Destroyed: false })
+            EndWork(interrupt: true, convertToCaravan: false);
+
+        base.TickInterval(delta);
+        if (completed && !Destroyed)
+            Destroy();
+    }
+
     protected override void WorkTickInterval(int delta)
     {
         if ((ticksRemaining -= delta) > 0)
             return;
 
+        int pendingTopics = 0;
+        List<Letter> letters = Find.LetterStack.LettersListForReading;
+        for (int i = letters.Count - 1; i >= 0; i--)
+        {
+            if (letters[i] is not ChoiceLetter_MultiPartyTalksTopic topic || topic.talksSite != this)
+                continue;
+
+            if (topic.TimeoutPassed)
+                Find.LetterStack.RemoveLetter(topic);
+            else
+                pendingTopics++;
+        }
+        // Expired or missing letters still count toward completion.
+        settledTopics = Mathf.Max(settledTopics, triggeredTopics - pendingTopics);
         if (settledTopics >= TotalTopics)
         {
             EndWork();
             return;
         }
 
-        ticksRemaining = 2500;
-        //if (triggeredTopics < TotalTopics && (Find.TickManager.TicksGame <= nextTopicForceTriggeredTick || Rand.Chance(0.04f)))
-        if (triggeredTopics < TotalTopics && (Find.TickManager.TicksGame <= nextTopicForceTriggeredTick))
-        {
+        ticksRemaining = TicksNeeded;
+        if (triggeredTopics < TotalTopics)
             TriggerTopics();
-        }
     }
 
     protected override void InterruptWork() { }
 
     protected override void FinishWork()
     {
+        if (completed)
+            return;
+
+        completed = true;
         try
         {
-            float pawnNegotiationAbility = associatedFixedCaravan is null ? Rand.Range(0.8f, 1.2f) : OAFrame_PawnUtility.GetMaxStatOfPawns(associatedFixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
-            float usedBaseline = baselineNegotiationAbility;
-            if (this.Faction.leader is not null && associatedFixedCaravan is not null && associatedFixedCaravan.PawnsListForReading.Contains(this.Faction.leader))
-            {
-                usedBaseline *= 0.95f;
-            }
-            InteractionOutcome outcomeType = DiplomacyUtility.DetermineOutcomeCommon(usedBaseline, pawnNegotiationAbility);
-            ApplyOutcome(outcomeType, associatedFixedCaravan);
-        }
-        finally
-        {
+            (Pawn negotiator, float pawnNegotiationAbility) = OAFrame_PawnUtility.GetMaxStatPawn(associatedFixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
+            if (negotiator is null)
+                pawnNegotiationAbility = Rand.Range(0.8f, 1.2f);
+
+            InteractionOutcome outcomeType = DiplomacyUtility.DetermineOutcomeCommon(ApplyPlayerLeaderBonus(baselineNegotiationAbility), pawnNegotiationAbility);
+            DiplomacyUtility.TryApplyDiplomacyEffect("应用多方会谈结果", () => ApplyOutcome(outcomeType, associatedFixedCaravan, negotiator));
             QuestUtility.SendQuestTargetSignals(questTags, "Resolved", this.Named(KeyLibrary_NamedArgument.SUBJECT));
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[OARK] 多方会谈结算失败：\n{ex}");
+            try
+            {
+                if (AssociatedQuest is { Historical: false } quest)
+                    quest.End(QuestEndOutcome.Fail, sendLetter: true);
+            }
+            catch (Exception endException)
+            {
+                Log.Error($"[OARK] 无法结束多方会谈任务：\n{endException}");
+            }
+        }
+    }
+
+    public override void Destroy()
+    {
+        base.Destroy();
+        List<Letter> letters = Find.LetterStack?.LettersListForReading;
+        if (letters is null)
+            return;
+
+        for (int i = letters.Count - 1; i >= 0; i--)
+        {
+            if (letters[i] is ChoiceLetter_MultiPartyTalksTopic topic && topic.talksSite == this)
+                Find.LetterStack.RemoveLetter(topic);
         }
     }
 
@@ -174,20 +232,12 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
         yield return new Command_Action
         {
             defaultLabel = "baseline +10%",
-            action = () =>
-            {
-                baselineNegotiationAbility += 0.1f;
-                RefreshOutcomePropsExplanation();
-            }
+            action = () => AdjustBaselineNegotiationAbility(0.1f)
         };
         yield return new Command_Action
         {
             defaultLabel = "baseline -10%",
-            action = () =>
-            {
-                baselineNegotiationAbility -= 0.1f;
-                RefreshOutcomePropsExplanation();
-            }
+            action = () => AdjustBaselineNegotiationAbility(-0.1f)
         };
         yield return new Command_Action
         {
@@ -219,6 +269,14 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
         };
     }
 
+    internal float ApplyPlayerLeaderBonus(float baseline)
+    {
+        Pawn leader = Faction.OfPlayer?.leader;
+        return leader is not null && associatedFixedCaravan?.PawnsListForReading.Contains(leader) == true
+            ? baseline * 0.95f
+            : baseline;
+    }
+
     private void RefreshOutcomePropsExplanation()
     {
         StringBuilder textBuilder = new(64);
@@ -230,14 +288,9 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
         if (associatedFixedCaravan is not null)
         {
             float pawnNegotiationAbility = OAFrame_PawnUtility.GetMaxStatOfPawns(associatedFixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
-            if (this.Faction.leader is not null && associatedFixedCaravan.PawnsListForReading.Contains(this.Faction.leader))
-            {
-                usedBaseline *= 0.95f;
-            }
-
             textBuilder.AppendLine();
             textBuilder.AppendLine("远行队实际概率分布：");
-            textBuilder.Append(DiplomacyUtility.OutcomeProbabilityInfo(usedBaseline, testPawnNegotiationAbility));
+            textBuilder.Append(DiplomacyUtility.OutcomeProbabilityInfo(ApplyPlayerLeaderBonus(usedBaseline), pawnNegotiationAbility));
         }
 
         OutcomePropExplanation = textBuilder.ToString();
@@ -245,8 +298,10 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
 
     private void TriggerTopics()
     {
+        if (!CanAttend || !isWorking || triggeredTopics >= TotalTopics)
+            return;
+
         triggeredTopics++;
-        nextTopicForceTriggeredTick = Find.TickManager.TicksGame + 30 * 2500;
 
         bool seriousTopic = Rand.Chance(0.3f);
         float topicNegotiationAbility = seriousTopic ? Rand.Range(1.15f, 1.35f) : Rand.Range(0.75f, 1f);
@@ -263,7 +318,7 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
         Find.LetterStack.ReceiveLetter(letter);
     }
 
-    private void ApplyOutcome(InteractionOutcome outcomeType, FixedCaravan fixedCaravan = null)
+    private void ApplyOutcome(InteractionOutcome outcomeType, FixedCaravan fixedCaravan, Pawn negotiator)
     {
         DiplomacyRewardData rewardDate = new();
         SetCommonRewardData(rewardDate, outcomeType);
@@ -288,10 +343,13 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
                 OAFrame_TextUtility.ColoredIntNamedArgument(rewardDate.OrganizerFactionGoodwill, KeyLibrary_NamedArgument.Goodwill, includeSign: true)));
         }
 
-        if (rewardDate.OtherFactionGoodwill != 0)
+        if (rewardDate.OtherFactionGoodwill != 0 && participantFactions.Any(f => f != organizerFaction))
         {
             foreach (Faction faction in participantFactions)
             {
+                if (faction == organizerFaction)
+                    continue;
+
                 ofPlayer.TryAffectGoodwillWith(
                     other: faction,
                     goodwillChange: rewardDate.OtherFactionGoodwill,
@@ -299,8 +357,7 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
                     canSendHostilityLetter: false,
                     reason: rewardDate.HistoryEvent);
             }
-            outcomeBuilder.AppendLine(" ".Translate(
-                organizerFaction.Named(KeyLibrary_NamedArgument.FACTION),
+            outcomeBuilder.AppendLine("OARK_MultiPartyTalks_FactionGoodwill".Translate(
                 OAFrame_TextUtility.ColoredIntNamedArgument(rewardDate.OtherFactionGoodwill, KeyLibrary_NamedArgument.Goodwill, includeSign: true)));
         }
 
@@ -309,38 +366,51 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
             OAInteractHandler.Instance.AdjustAssistPoints(rewardDate.AssistPoints);
             outcomeBuilder.AppendLine("OARK_MultiPartyTalks_AssistPoints".Translate(
                 organizerFaction.Named(KeyLibrary_NamedArgument.FACTION),
-                OAFrame_TextUtility.ColoredIntNamedArgument(rewardDate.OtherFactionGoodwill, KeyLibrary_NamedArgument.Value, includeSign: true)));
+                OAFrame_TextUtility.ColoredIntNamedArgument(rewardDate.AssistPoints, KeyLibrary_NamedArgument.Value, includeSign: true)));
         }
 
-        Pawn negotiator = null;
-        if (fixedCaravan is not null)
+        if (outcomeType == InteractionOutcome.CriticalSuccess && organizerFaction is not null && fixedCaravan is { PawnsCount: > 0 })
         {
-            (negotiator, _) = OAFrame_PawnUtility.GetMaxStatPawn(fixedCaravan.PawnsListForReading, StatDefOf.NegotiationAbility);
-
-            if (!rewardDate.Gifts.NullOrEmpty())
+            DiplomacyUtility.TryApplyDiplomacyEffect("发放多方会谈礼物", () =>
             {
-                outcomeBuilder.AppendLine("OARK_MultiPartyTalks_Gifts".Translate(GenLabel.ThingsLabel(rewardDate.Gifts).Named("Gifts")));
+                ThingSetMakerParams parms = default;
+                parms.makingFaction = organizerFaction;
+                parms.techLevel = organizerFaction.def.techLevel;
+                parms.maxTotalMass = 20f;
+                parms.totalMarketValueRange = new FloatRange(500f, 1200f);
+                parms.tile = Tile;
+                rewardDate.Gifts.AddRange(ThingSetMakerDefOf.Reward_ItemsStandard.root.Generate(parms));
+                if (rewardDate.Gifts.NullOrEmpty())
+                    return;
+
                 OAFrame_FixedCaravanUtility.GiveThings(fixedCaravan, rewardDate.Gifts);
-            }
+                outcomeBuilder.AppendLine("OARK_MultiPartyTalks_Gifts".Translate(GenLabel.ThingsLabel(rewardDate.Gifts).Named("Gifts")));
+            });
         }
         if (negotiator is not null)
         {
-            if (rewardDate.RoyalFavor != 0 && organizerFaction.def.HasRoyalTitles)
+            if (rewardDate.RoyalFavor != 0 && organizerFaction?.def?.HasRoyalTitles == true && negotiator.royalty is not null)
             {
-                negotiator.royalty.GainFavor(organizerFaction, rewardDate.RoyalFavor);
-                outcomeBuilder.AppendLine("PeaceTalksRoyalFavorGain".Translate(negotiator.LabelShort, rewardDate.RoyalFavor.ToString(), organizerFaction.Named(KeyLibrary_NamedArgument.FACTION), negotiator.Named(KeyLibrary_NamedArgument.PAWN)));
+                DiplomacyUtility.TryApplyDiplomacyEffect("发放多方会谈帝国贡献", () =>
+                {
+                    negotiator.royalty.GainFavor(organizerFaction, rewardDate.RoyalFavor);
+                    outcomeBuilder.AppendLine("PeaceTalksRoyalFavorGain".Translate(negotiator.LabelShort, rewardDate.RoyalFavor.ToString(), organizerFaction.Named(KeyLibrary_NamedArgument.FACTION), negotiator.Named(KeyLibrary_NamedArgument.PAWN)));
+                });
             }
 
             if (negotiator.skills is not null)
             {
-                negotiator.skills.Learn(SkillDefOf.Social, 6000f);
-                outcomeBuilder.AppendLine("PeaceTalksSocialXPGain".Translate(negotiator.LabelShort, 6000f.ToString("F0"), negotiator.Named(KeyLibrary_NamedArgument.PAWN)));
+                DiplomacyUtility.TryApplyDiplomacyEffect("发放多方会谈经验", () =>
+                {
+                    negotiator.skills.Learn(SkillDefOf.Social, 6000f);
+                    outcomeBuilder.AppendLine("PeaceTalksSocialXPGain".Translate(negotiator.LabelShort, 6000f.ToString("F0"), negotiator.Named(KeyLibrary_NamedArgument.PAWN)));
+                });
             }
         }
 
         if (outcomeType == InteractionOutcome.CriticalFailure)
         {
-            List<Faction> targetFactions = participantFactions.Where(f => !f.HostileTo(ofPlayer) && !f.def.permanentEnemy).TakeRandomElements(2).ToList();
+            List<Faction> targetFactions = participantFactions.Where(f => f != organizerFaction && !f.HostileTo(ofPlayer) && !f.def.permanentEnemy).TakeRandomElements(2).ToList();
             if (!targetFactions.NullOrEmpty())
             {
                 foreach (Faction f in targetFactions)
@@ -353,13 +423,13 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
                         canSendHostilityLetter: false,
                         reason: rewardDate.HistoryEvent);
                 }
-                string factinNames = string.Join(", ", targetFactions.Select(f => f.NameColored));
-                outcomeBuilder.AppendLine("OARK_MultiPartyTalks_BecomeHostile".Translate(factinNames.Named(KeyLibrary_NamedArgument.FactionNames)));
+                string factionNames = string.Join(", ", targetFactions.Select(f => f.NameColored));
+                outcomeBuilder.AppendLine("OARK_MultiPartyTalks_BecomeHostile".Translate(factionNames.Named(KeyLibrary_NamedArgument.FactionNames)));
             }
         }
         if (outcomeType == InteractionOutcome.CriticalSuccess)
         {
-            List<Faction> targetFactions = participantFactions.Where(f => f.HostileTo(ofPlayer) && !f.def.permanentEnemy).TakeRandomElements(2).ToList();
+            List<Faction> targetFactions = participantFactions.Where(f => f != organizerFaction && f.HostileTo(ofPlayer) && !f.def.permanentEnemy).TakeRandomElements(2).ToList();
             if (!targetFactions.NullOrEmpty())
             {
                 foreach (Faction f in targetFactions)
@@ -372,9 +442,9 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
                         canSendHostilityLetter: false,
                         reason: rewardDate.HistoryEvent);
                 }
+                string factionNames = string.Join(", ", targetFactions.Select(f => f.NameColored));
+                outcomeBuilder.AppendLine("OARK_MultiPartyTalks_BecomeNonHostile".Translate(factionNames.Named(KeyLibrary_NamedArgument.FactionNames)));
             }
-            string factinNames = string.Join(", ", targetFactions.Select(f => f.NameColored));
-            outcomeBuilder.AppendLine("OARK_MultiPartyTalks_BecomeNonHostile".Translate(factinNames.Named(KeyLibrary_NamedArgument.FactionNames)));
         }
 
         Find.LetterStack.ReceiveLetter(
@@ -431,14 +501,6 @@ public class WorldObject_MultiPartyTalks : WorldObject_InteractWithFixedCaravanB
                     rewardDate.OtherFactionGoodwill = 40;
                     rewardDate.AssistPoints = Mathf.CeilToInt(baselineNegotiationAbility / 0.08f);
                     rewardDate.RoyalFavor = Mathf.CeilToInt(baselineNegotiationAbility / 0.2f);
-
-                    ThingSetMakerParams parms = default;
-                    parms.makingFaction = Faction;
-                    parms.techLevel = Faction.def.techLevel;
-                    parms.maxTotalMass = 20f;
-                    parms.totalMarketValueRange = new FloatRange(500f, 1200f);
-                    parms.tile = Tile;
-                    rewardDate.Gifts.AddRange(ThingSetMakerDefOf.Reward_ItemsStandard.root.Generate(parms));
                     break;
                 }
             default:

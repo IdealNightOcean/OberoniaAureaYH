@@ -7,17 +7,16 @@ namespace OberoniaAurea;
 
 internal static class IntelligenceDialogMaker
 {
-    private static int NormalIntelligenceCount = -1;
-    private static int SecretIntelligenceCount = -1;
-
     /// <summary>
     /// 外交交互选项
     /// </summary>
     internal static DiaOption IntelligenceOpt(FactionDialogCache dialogCache)
     {
-        NormalIntelligenceCount = dialogCache.Map?.GetCountOfThingDef(OARK_ThingDefOf.OARK_IntelligenceNormal) ?? -1;
-        SecretIntelligenceCount = dialogCache.Map?.GetCountOfThingDef(OARK_ThingDefOf.OARK_IntelligenceSecret) ?? -1;
-        if (NormalIntelligenceCount <= 0 && SecretIntelligenceCount <= 0)
+        Map map = dialogCache.Map;
+        if (map is null)
+            return null;
+        if (map.GetCountOfThingDef(OARK_ThingDefOf.OARK_IntelligenceNormal) <= 0
+            && map.GetCountOfThingDef(OARK_ThingDefOf.OARK_IntelligenceSecret) <= 0)
         {
             return null;
         }
@@ -59,6 +58,8 @@ internal static class IntelligenceDialogMaker
     private static DiaNode Intelligence_NumberSelectNode(FactionDialogCache dialogCache, bool isSecret)
     {
         ThingDef intelligenceDef = isSecret ? OARK_ThingDefOf.OARK_IntelligenceSecret : OARK_ThingDefOf.OARK_IntelligenceNormal;
+        Map map = dialogCache.Map;
+        int availableCount = map.GetCountOfThingDef(intelligenceDef);
         DiaNode diaNode = new("OARK_Intelligence_NumberSelectNode".Translate(
             dialogCache.Faction.leader.Named(KeyLibrary_NamedArgument.PAWN),
             intelligenceDef.Named(KeyLibrary_NamedArgument.DEF)));
@@ -77,28 +78,34 @@ internal static class IntelligenceDialogMaker
 
         void AddCountOption(int count)
         {
-            int silverGain = Mathf.CeilToInt(marketValue * count);
             DiaOption diaOption = new($"{intelligenceDef.LabelCap} × {count}")
             {
-                action = delegate
+                linkLateBind = () =>
                 {
-                    dialogCache.Map.DestroyThingsOfDef(intelligenceDef, count);
-                    OAFrame_DropPodUtility.DefaultDropThingOfDef(ThingDefOf.Silver, silverGain, dialogCache.Map);
-                },
-                linkLateBind = () => FactionDialogUtility.FinallyConfirmNode(
-                    text: "OARK_Intelligence_ConfirmNode".Translate(
-                        dialogCache.Faction.leader.Named(KeyLibrary_NamedArgument.PAWN),
-                        intelligenceDef.Named(KeyLibrary_NamedArgument.DEF),
-                        count.Named(KeyLibrary_NamedArgument.Count),
-                        silverGain.Named(KeyLibrary_NamedArgument.Value)),
-                    faction: dialogCache.Faction,
-                    negotiator: dialogCache.Negotiator)
+                    if (map.GetCountOfThingDef(intelligenceDef) < count)
+                    {
+                        Messages.Message("OAFrame_NeedCountOfThing".Translate(intelligenceDef.LabelCap, count), MessageTypeDefOf.RejectInput);
+                        return Intelligence_NumberSelectNode(dialogCache, isSecret);
+                    }
+
+                    int soldCount = map.DestroyThingsOfDef(intelligenceDef, count);
+                    if (soldCount <= 0)
+                        return Intelligence_NumberSelectNode(dialogCache, isSecret);
+
+                    int silverGain = Mathf.CeilToInt(marketValue * soldCount);
+                    OAFrame_DropPodUtility.DefaultDropThingOfDef(ThingDefOf.Silver, silverGain, map);
+                    return FactionDialogUtility.FinallyConfirmNode(
+                        text: "OARK_Intelligence_ConfirmNode".Translate(
+                            dialogCache.Faction.leader.Named(KeyLibrary_NamedArgument.PAWN),
+                            intelligenceDef.Named(KeyLibrary_NamedArgument.DEF),
+                            soldCount.Named(KeyLibrary_NamedArgument.Count),
+                            silverGain.Named(KeyLibrary_NamedArgument.Value)),
+                        faction: dialogCache.Faction,
+                        negotiator: dialogCache.Negotiator);
+                }
             };
 
-            if (isSecret && (SecretIntelligenceCount < count))
-                diaOption.Disable("OAFrame_NeedCountOfThing".Translate(intelligenceDef.LabelCap, count));
-
-            if (!isSecret && (NormalIntelligenceCount < count))
+            if (availableCount < count)
                 diaOption.Disable("OAFrame_NeedCountOfThing".Translate(intelligenceDef.LabelCap, count));
 
             diaNode.options.Add(diaOption);
